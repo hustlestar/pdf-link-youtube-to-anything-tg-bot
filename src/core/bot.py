@@ -51,6 +51,14 @@ class TelegramBot:
             await self.database.setup()
             logger.info("Database initialized")
 
+            # Initialize shared services (same as API uses)
+            from services.file_storage import FileStorageService
+            from services.content_service import ContentService
+
+            self.file_storage = FileStorageService(self.config)
+            self.content_service = ContentService(self.database, self.file_storage)
+            logger.info("Content service initialized (shared with API)")
+
             self.locale_manager = LocaleManager(default_language=self.config.default_language)
             logger.info("Locale manager initialized")
 
@@ -74,16 +82,18 @@ class TelegramBot:
                 database=self.database,
                 ai_provider=self.ai_provider,
                 config=self.config,
+                content_service=self.content_service,
             )
 
-            # Pass AI processor and content storage from message handler to basic handlers
+            # Pass AI processor, content storage, and message handler to basic handlers
             self.basic_handlers = BasicHandlers(
-                locale_manager=self.locale_manager, 
-                keyboard_manager=self.keyboard_manager, 
-                database=self.database, 
+                locale_manager=self.locale_manager,
+                keyboard_manager=self.keyboard_manager,
+                database=self.database,
                 config=self.config,
                 ai_processor=self.message_handler.ai_processor,
-                content_storage=self.message_handler.content_storage
+                content_storage=self.message_handler.content_storage,
+                message_handler=self.message_handler
             )
 
             self.app = Application.builder().token(self.config.bot_token).build()

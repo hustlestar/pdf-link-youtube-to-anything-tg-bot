@@ -20,8 +20,8 @@ class OpenRouterProvider(AIProviderInterface):
         self.headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/telegram-bot-template",
-            "X-Title": "Telegram Bot Template",
+            "HTTP-Referer": "https://github.com/content-processor-bot",
+            "X-Title": "Content Processor Bot",
         }
 
         logger.info(f"OpenRouter provider initialized with model: {model}")

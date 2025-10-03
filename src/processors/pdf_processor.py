@@ -90,10 +90,47 @@ class PDFProcessor:
             return None
 
     @staticmethod
+    async def extract_text_from_bytes(file_obj) -> Optional[str]:
+        """Extract text from PDF bytes object.
+
+        Args:
+            file_obj: BytesIO or file-like object containing PDF data
+
+        Returns:
+            Extracted text or None
+        """
+        try:
+            # Read content
+            content = file_obj.read()
+
+            # Use pypdf to extract text
+            reader = pypdf.PdfReader(content)
+            text_content = []
+
+            for page_num, page in enumerate(reader.pages):
+                try:
+                    page_text = page.extract_text()
+                    if page_text.strip():
+                        text_content.append(f"--- Page {page_num + 1} ---\n{page_text}")
+                except Exception as e:
+                    logger.warning(f"Error extracting text from page {page_num + 1}: {e}")
+                    continue
+
+            if not text_content:
+                logger.warning("No text content extracted from PDF")
+                return None
+
+            return "\n\n".join(text_content)
+
+        except Exception as e:
+            logger.error(f"Error extracting text from PDF bytes: {e}")
+            return None
+
+    @staticmethod
     def is_pdf_url(text: str) -> bool:
         """Check if the text is a PDF URL."""
         text = text.strip().lower()
         return (
-            text.startswith(('http://', 'https://')) and 
+            text.startswith(('http://', 'https://')) and
             (text.endswith('.pdf') or 'pdf' in text)
         )

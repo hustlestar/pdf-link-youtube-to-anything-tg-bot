@@ -202,11 +202,65 @@ class KeyboardManager:
 
         return InlineKeyboardMarkup(keyboard)
 
+    def get_language_processing_keyboard(self, content_id: str, processing_type: str, language: str = "en") -> InlineKeyboardMarkup:
+        """Get language selection keyboard for processing."""
+        keyboard = [
+            [InlineKeyboardButton("🇺🇸 English", callback_data=f"lang_en_{processing_type}_{content_id}")],
+            [InlineKeyboardButton("🇷🇺 Russian", callback_data=f"lang_ru_{processing_type}_{content_id}")],
+            [InlineKeyboardButton("🇪🇸 Spanish", callback_data=f"lang_es_{processing_type}_{content_id}")],
+        ]
+        return InlineKeyboardMarkup(keyboard)
+
     def get_prompt_options_keyboard(self, content_id: str, processing_type: str, language: str = "en") -> InlineKeyboardMarkup:
         """Get keyboard for user prompt options."""
         keyboard = [
             [InlineKeyboardButton("✏️ Add Custom Instructions", callback_data=f"prompt_{processing_type}_{content_id}")],
             [InlineKeyboardButton("🚀 Process Now", callback_data=f"process_{processing_type}_{content_id}")],
         ]
+
+        return InlineKeyboardMarkup(keyboard)
+    
+    def get_multi_content_keyboard(self, content_id: str, language: str = "en", total_sources: int = 1) -> InlineKeyboardMarkup:
+        """Get keyboard for multi-source content collection."""
+        keyboard = []
+
+        # Add more sources button
+        add_more_text = self.locale_manager.get("add_more_sources", language)
+        keyboard.append([InlineKeyboardButton(add_more_text, callback_data=f"add_more_{content_id}")])
+
+        # Process all sources button (if multiple sources)
+        if total_sources > 1:
+            process_all_text = self.locale_manager.get("process_all_sources", language).format(count=total_sources)
+            keyboard.append([InlineKeyboardButton(process_all_text, callback_data=f"process_all_{content_id}")])
+
+        # Processing options for single item
+        keyboard.append([InlineKeyboardButton("📄 Summary", callback_data=f"select_summary_{content_id}")])
+        keyboard.append([InlineKeyboardButton("🚀 MVP Plan", callback_data=f"select_mvp_plan_{content_id}")])
+        keyboard.append([InlineKeyboardButton("💡 Content Ideas", callback_data=f"select_content_ideas_{content_id}")])
+
+        # Clear all sources button (if multiple sources)
+        if total_sources > 1:
+            clear_text = self.locale_manager.get("clear_sources", language)
+            keyboard.append([InlineKeyboardButton(clear_text, callback_data=f"clear_all_{content_id}")])
+
+        return InlineKeyboardMarkup(keyboard)
+
+    def get_retry_keyboard(self, retry_id: str, language: str = "en", include_cancel: bool = False) -> InlineKeyboardMarkup:
+        """Get retry keyboard for error messages.
+
+        Args:
+            retry_id: Retry context ID
+            language: User's language
+            include_cancel: Whether to include cancel button
+
+        Returns:
+            InlineKeyboardMarkup with retry button
+        """
+        retry_text = self.locale_manager.get("retry_button", language)
+        keyboard = [[InlineKeyboardButton(retry_text, callback_data=f"retry_{retry_id}")]]
+
+        if include_cancel:
+            cancel_text = self.locale_manager.get("cancel_button", language)
+            keyboard.append([InlineKeyboardButton(cancel_text, callback_data=f"cancel_retry_{retry_id}")])
 
         return InlineKeyboardMarkup(keyboard)

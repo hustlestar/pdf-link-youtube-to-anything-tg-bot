@@ -20,17 +20,22 @@ cp .env.example .env
 # - OPENROUTER_API_KEY (for AI features)
 ```
 
-### Running the Bot
+### Running the Application
 ```bash
-# Start the bot (after database setup)
-pdf-link-youtube-to-anything-tg-bot
+# Start both bot and API (recommended for production)
+PYTHONPATH=src python -m main
 
-# Alternative methods
-python -m pdf_link_youtube_to_anything_tg_bot.main
-python -m main  # if PYTHONPATH=src is set
+# Start only the API server
+PYTHONPATH=src python -m main --api-only
 
-# With options
-pdf-link-youtube-to-anything-tg-bot --debug --locale ru
+# Start only the Telegram bot
+PYTHONPATH=src python -m main --bot-only
+
+# With additional options
+PYTHONPATH=src python -m main --debug --locale ru
+
+# Legacy: Start API separately (deprecated)
+PYTHONPATH=src python -m api.main
 ```
 
 ### Database Management

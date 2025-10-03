@@ -38,5 +38,16 @@
   "error_web_extract": "❌ Не удалось извлечь контент с веб-страницы. Проверьте ссылку.",
   "error_web_no_content": "❌ На веб-странице не найден осмысленный контент.",
   "web_scraping": "🌐 Парсинг веб-страницы...",
-  "web_article_source": "Веб-статья"
+  "web_article_source": "Веб-статья",
+  "add_more_sources": "➕ Добавить ещё источник",
+  "process_all_sources": "🔄 Обработать все источники ({count})",
+  "clear_sources": "🗑️ Очистить все источники",
+  "sources_added": "✅ Добавлен источник {current} из {total}",
+  "all_sources_cleared": "🗑️ Все источники очищены",
+  "no_sources_to_process": "❌ Нет источников для обработки. Сначала добавьте контент.",
+  "processing_multiple_sources": "🔄 Обработка {count} источников вместе...",
+  "combined_sources_title": "Комбинированный анализ {count} источников",
+  "collecting_mode": "📦 Режим сбора: добавьте больше источников или обработайте все, когда будете готовы",
+  "retry_button": "🔄 Повторить",
+  "cancel_button": "❌ Отмена"
 }

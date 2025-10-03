@@ -30,13 +30,15 @@ class MessageHandler:
         database: DatabaseManager,
         ai_provider: Optional[AIProviderInterface],
         config,
+        content_service,
     ):
         self.locale_manager = locale_manager
         self.keyboard_manager = keyboard_manager
         self.database = database
         self.ai_provider = ai_provider
         self.config = config
-        self.content_storage = ContentStorage()
+        self.content_service = content_service  # Shared service with API
+        self.content_storage = ContentStorage()  # Only for temporary UI workflow state
         self.ai_processor = AIProcessor(ai_provider) if ai_provider else None
         self.markdown_saver = MarkdownSaver()
 
@@ -104,7 +106,14 @@ class MessageHandler:
             except:
                 pass
 
-            await message.reply_text(self.locale_manager.get("ai_not_available", user_language), do_quote=True)
+            retry_id = self.content_storage.store_retry_context(
+                operation_type='ai_message',
+                user_id=user_id,
+                user_language=user_language,
+                user_message=user_message
+            )
+            keyboard = self.keyboard_manager.get_retry_keyboard(retry_id, user_language)
+            await message.reply_text(self.locale_manager.get("ai_not_available", user_language), reply_markup=keyboard, do_quote=True)
 
     async def _handle_simple_echo(self, update: Update, user_message: str, user_language: str) -> None:
         """Handle message with simple echo response."""
@@ -289,16 +298,24 @@ class MessageHandler:
             content_id = self.content_storage.store_content(
                 content=text_content,
                 source_type="PDF document",
-                source_info={"filename": document.file_name, "size": document.file_size}
+                source_info={"filename": document.file_name, "size": document.file_size},
+                user_id=user_id
             )
             
-            keyboard = self.keyboard_manager.get_content_processing_keyboard(content_id, user_language)
+            # Check if user has other content stored
+            user_content = self.content_storage.get_user_content(user_id)
+            keyboard = self.keyboard_manager.get_multi_content_keyboard(content_id, user_language, len(user_content))
+            
+            sources_text = self.locale_manager.get("sources_added", user_language).format(
+                current=len(user_content), total=len(user_content)
+            )
             
             await message.reply_text(
                 f"✅ PDF processed successfully!\n\n"
                 f"📄 **{document.file_name}**\n"
                 f"📊 Extracted {len(text_content)} characters\n\n"
-                f"Choose what you'd like me to do with this content:",
+                f"{sources_text}\n\n"
+                f"Choose what you'd like to do:",
                 reply_markup=keyboard,
                 do_quote=True,
                 parse_mode="Markdown"
@@ -306,7 +323,14 @@ class MessageHandler:
             
         except Exception as e:
             logger.error(f"Error processing PDF document: {e}")
-            await message.reply_text("❌ Error processing PDF. Please try again.", do_quote=True)
+            retry_id = self.content_storage.store_retry_context(
+                operation_type='pdf_document',
+                user_id=user_id,
+                user_language=user_language,
+                document=document
+            )
+            keyboard = self.keyboard_manager.get_retry_keyboard(retry_id, user_language)
+            await message.reply_text("❌ Error processing PDF. Please try again.", reply_markup=keyboard, do_quote=True)
 
     async def _handle_pdf_url(self, update: Update, url: str, user_language: str, user_id: int) -> None:
         """Handle PDF URL processing."""
@@ -327,16 +351,24 @@ class MessageHandler:
             content_id = self.content_storage.store_content(
                 content=text_content,
                 source_type="PDF URL",
-                source_info={"url": url}
+                source_info={"url": url},
+                user_id=user_id
             )
             
-            keyboard = self.keyboard_manager.get_content_processing_keyboard(content_id, user_language)
+            # Check if user has other content stored
+            user_content = self.content_storage.get_user_content(user_id)
+            keyboard = self.keyboard_manager.get_multi_content_keyboard(content_id, user_language, len(user_content))
+            
+            sources_text = self.locale_manager.get("sources_added", user_language).format(
+                current=len(user_content), total=len(user_content)
+            )
             
             await message.reply_text(
                 f"✅ PDF processed successfully!\n\n"
                 f"🔗 **Source:** {url[:50]}...\n"
                 f"📊 Extracted {len(text_content)} characters\n\n"
-                f"Choose what you'd like me to do with this content:",
+                f"{sources_text}\n\n"
+                f"Choose what you'd like to do:",
                 reply_markup=keyboard,
                 do_quote=True,
                 parse_mode="Markdown"
@@ -344,7 +376,14 @@ class MessageHandler:
             
         except Exception as e:
             logger.error(f"Error processing PDF URL: {e}")
-            await message.reply_text("❌ Error processing PDF URL. Please check the link and try again.", do_quote=True)
+            retry_id = self.content_storage.store_retry_context(
+                operation_type='pdf_url',
+                user_id=user_id,
+                user_language=user_language,
+                url=url
+            )
+            keyboard = self.keyboard_manager.get_retry_keyboard(retry_id, user_language)
+            await message.reply_text("❌ Error processing PDF URL. Please check the link and try again.", reply_markup=keyboard, do_quote=True)
 
     async def _handle_youtube_url(self, update: Update, url: str, user_language: str, user_id: int) -> None:
         """Handle YouTube URL processing."""
@@ -352,47 +391,88 @@ class MessageHandler:
         
         try:
             processing_msg = await message.reply_text("🎥 Processing YouTube video...", do_quote=True)
-            
-            video_data = await YouTubeProcessor.extract_content_from_url(url)
+
+            youtube_processor = YouTubeProcessor()
+            video_data = await youtube_processor.extract_content_from_url(url)
             
             await processing_msg.delete()
             
             if not video_data:
                 await message.reply_text("❌ Could not process YouTube video. Please check the link.", do_quote=True)
                 return
-                
-            # Combine title, description, and transcript
+
+            # Check if transcript is available - reject videos without transcripts
+            transcript = video_data.get('transcript')
+            if not transcript or len(transcript.strip()) < 50:  # Require meaningful transcript content
+                # Store retry context
+                retry_id = self.content_storage.store_retry_context(
+                    operation_type='youtube',
+                    user_id=user_id,
+                    user_language=user_language,
+                    url=url
+                )
+                keyboard = self.keyboard_manager.get_retry_keyboard(retry_id, user_language)
+
+                await message.reply_text(
+                    "❌ **No transcript available for this video**\n\n"
+                    "I can only process YouTube videos that have:\n"
+                    "• English subtitles/captions\n"
+                    "• Auto-generated captions\n"
+                    "• Manual transcripts\n\n"
+                    "Please try a different video with available subtitles.",
+                    do_quote=True,
+                    parse_mode="Markdown",
+                    reply_markup=keyboard
+                )
+                return
+
+            # Save content to database using ContentService (shared with API)
+            try:
+                content, is_new = await self.content_service.get_or_create_from_url(
+                    url=url,
+                    source_type='youtube',
+                    user_id=user_id,
+                    force_reprocess=False
+                )
+                content_id = content['id']
+                logger.info(f"{'Created new' if is_new else 'Retrieved existing'} content in database: {content_id}")
+            except Exception as e:
+                logger.error(f"Error saving content to database: {e}")
+                await message.reply_text("❌ Error saving content. Please try again.", do_quote=True)
+                return
+
+            # Combine title and transcript for display
             content_parts = []
             if video_data.get('title'):
                 content_parts.append(f"Title: {video_data['title']}")
-            if video_data.get('description'):
-                content_parts.append(f"Description: {video_data['description']}")
-            if video_data.get('transcript'):
-                content_parts.append(f"Transcript: {video_data['transcript']}")
-                
-            if not content_parts:
-                await message.reply_text("❌ No content could be extracted from the video.", do_quote=True)
-                return
-                
+            content_parts.append(f"Transcript: {transcript}")
             full_content = "\n\n".join(content_parts)
-            
-            # Store content and show processing options
-            content_id = self.content_storage.store_content(
+
+            # Store workflow state in temporary storage (for UI interactions)
+            temp_content_id = self.content_storage.store_content(
                 content=full_content,
                 source_type="YouTube video",
-                source_info=video_data
+                source_info={'db_id': str(content_id), **video_data},
+                user_id=user_id
             )
-            
-            keyboard = self.keyboard_manager.get_content_processing_keyboard(content_id, user_language)
+
+            # Check if user has other content stored
+            user_content = self.content_storage.get_user_content(user_id)
+            keyboard = self.keyboard_manager.get_multi_content_keyboard(temp_content_id, user_language, len(user_content))
             
             duration_str = f"{video_data.get('duration', 0) // 60}:{video_data.get('duration', 0) % 60:02d}" if video_data.get('duration') else "Unknown"
+            
+            sources_text = self.locale_manager.get("sources_added", user_language).format(
+                current=len(user_content), total=len(user_content)
+            )
             
             await message.reply_text(
                 f"✅ YouTube video processed successfully!\n\n"
                 f"🎥 **{video_data.get('title', 'Unknown Title')}**\n"
                 f"⏱️ Duration: {duration_str}\n"
                 f"📊 Extracted {len(full_content)} characters\n\n"
-                f"Choose what you'd like me to do with this content:",
+                f"{sources_text}\n\n"
+                f"Choose what you'd like to do:",
                 reply_markup=keyboard,
                 do_quote=True,
                 parse_mode="Markdown"
@@ -400,7 +480,14 @@ class MessageHandler:
             
         except Exception as e:
             logger.error(f"Error processing YouTube URL: {e}")
-            await message.reply_text("❌ Error processing YouTube video. Please check the link and try again.", do_quote=True)
+            retry_id = self.content_storage.store_retry_context(
+                operation_type='youtube_url',
+                user_id=user_id,
+                user_language=user_language,
+                url=url
+            )
+            keyboard = self.keyboard_manager.get_retry_keyboard(retry_id, user_language)
+            await message.reply_text("❌ Error processing YouTube video. Please check the link and try again.", reply_markup=keyboard, do_quote=True)
 
     async def _handle_web_url(self, update: Update, url: str, user_language: str, user_id: int) -> None:
         """Handle web page URL scraping."""
@@ -442,19 +529,27 @@ class MessageHandler:
                     "domain": domain,
                     "title": web_data.get('title'),
                     "word_count": web_data.get('word_count', 0)
-                }
+                },
+                user_id=user_id
             )
             
-            keyboard = self.keyboard_manager.get_content_processing_keyboard(content_id, user_language)
+            # Check if user has other content stored
+            user_content = self.content_storage.get_user_content(user_id)
+            keyboard = self.keyboard_manager.get_multi_content_keyboard(content_id, user_language, len(user_content))
             
             word_count = web_data.get('word_count', len(content.split()))
+            
+            sources_text = self.locale_manager.get("sources_added", user_language).format(
+                current=len(user_content), total=len(user_content)
+            )
             
             await message.reply_text(
                 f"✅ Web page scraped successfully!\n\n"
                 f"🌐 **{web_data.get('title', 'Unknown Title')}**\n"
                 f"🔗 Source: {domain}\n"
                 f"📊 Extracted {word_count} words\n\n"
-                f"Choose what you'd like me to do with this content:",
+                f"{sources_text}\n\n"
+                f"Choose what you'd like to do:",
                 reply_markup=keyboard,
                 do_quote=True,
                 parse_mode="Markdown"
@@ -462,7 +557,14 @@ class MessageHandler:
             
         except Exception as e:
             logger.error(f"Error processing web URL: {e}")
-            await message.reply_text("❌ Error scraping web page. Please check the link and try again.", do_quote=True)
+            retry_id = self.content_storage.store_retry_context(
+                operation_type='web_url',
+                user_id=user_id,
+                user_language=user_language,
+                url=url
+            )
+            keyboard = self.keyboard_manager.get_retry_keyboard(retry_id, user_language)
+            await message.reply_text("❌ Error scraping web page. Please check the link and try again.", reply_markup=keyboard, do_quote=True)
 
     async def _check_and_handle_user_prompt(self, update: Update, user_message: str, user_language: str, user_id: int) -> bool:
         """Check if user is providing a custom prompt and handle it."""
@@ -539,12 +641,15 @@ class MessageHandler:
             processing_msg = processing_messages.get(processing_type, "⏳ Processing...")
             status_message = await message.reply_text(processing_msg, do_quote=True)
 
+            output_language = content_data.get('output_language', 'en')  # Default to English
+
             result = await self.ai_processor.process_content_with_user_prompt(
                 content=content,
                 processing_type=processing_type,
                 source_type=source_type,
                 user_id=user_id,
-                user_prompt=user_prompt
+                user_prompt=user_prompt,
+                language=output_language
             )
 
             await status_message.delete()
@@ -612,4 +717,12 @@ class MessageHandler:
 
         except Exception as e:
             logger.error(f"Error in content processing with prompt: {e}")
-            await message.reply_text("❌ Error processing content. Please try again.")
+            retry_id = self.content_storage.store_retry_context(
+                operation_type='content_processing',
+                user_id=user_id,
+                user_language=user_language,
+                content_id=content_id,
+                processing_type=processing_type
+            )
+            keyboard = self.keyboard_manager.get_retry_keyboard(retry_id, user_language)
+            await message.reply_text("❌ Error processing content. Please try again.", reply_markup=keyboard)

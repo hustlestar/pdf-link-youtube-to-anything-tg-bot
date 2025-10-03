@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import sys
+import threading
 
 import click
 
@@ -18,8 +19,10 @@ logger = logging.getLogger(__name__)
 @click.option("--config-file", type=click.Path(exists=True), help="Path to custom configuration file")
 @click.option("--dry-run", is_flag=True, help="Validate configuration without starting the bot")
 @click.option("--stats", is_flag=True, help="Show bot statistics and exit")
+@click.option("--api-only", is_flag=True, help="Start only the API server")
+@click.option("--bot-only", is_flag=True, help="Start only the Telegram bot")
 @click.version_option(version="1.0.0", prog_name="Telegram Bot Template")
-def main(locale: str, debug: bool, support: bool, config_file: str, dry_run: bool, stats: bool):
+def main(locale: str, debug: bool, support: bool, config_file: str, dry_run: bool, stats: bool, api_only: bool, bot_only: bool):
     """
     Simplified Telegram Bot Template
 
@@ -73,16 +76,50 @@ def main(locale: str, debug: bool, support: bool, config_file: str, dry_run: boo
             asyncio.run(show_stats(config))
             return
 
-        bot = TelegramBot(config)
+        # Determine what to run
+        if api_only:
+            click.echo("🚀 Starting API server only...")
+            start_api(config)
+        elif bot_only:
+            click.echo("🚀 Starting bot only...")
+            bot = TelegramBot(config)
+            asyncio.run(bot.run())
+        else:
+            # Start both API and bot
+            click.echo("🚀 Starting API server and Telegram bot...")
+            api_thread = threading.Thread(target=start_api, args=(config,), daemon=True)
+            api_thread.start()
 
-        click.echo("🚀 Starting bot...")
-        asyncio.run(bot.run())
+            # Give API time to start
+            import time
+            time.sleep(2)
+
+            bot = TelegramBot(config)
+            asyncio.run(bot.run())
 
     except KeyboardInterrupt:
         click.echo("\n👋 Bot stopped by user")
     except Exception as e:
         logger.error(f"Fatal error: {e}")
         raise e
+
+def start_api(config: BotConfig):
+    """Start the FastAPI server."""
+    import uvicorn
+
+    logger.info(f"Starting Content Processing API")
+    logger.info(f"Host: {config.api_host}")
+    logger.info(f"Port: {config.api_port}")
+    logger.info(f"Documentation: http://{config.api_host}:{config.api_port}/docs")
+
+    uvicorn.run(
+        "api.app:app",
+        host=config.api_host,
+        port=config.api_port,
+        log_level=config.log_level.lower(),
+        reload=False
+    )
+
 
 async def show_stats(config: BotConfig):
     """Show bot statistics."""

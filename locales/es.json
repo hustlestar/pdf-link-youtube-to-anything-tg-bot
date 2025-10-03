@@ -38,5 +38,16 @@
   "error_web_extract": "❌ No se pudo extraer contenido de la página web. Verifica el enlace.",
   "error_web_no_content": "❌ No se encontró contenido significativo en la página web.",
   "web_scraping": "🌐 Raspando página web...",
-  "web_article_source": "Artículo web"
+  "web_article_source": "Artículo web",
+  "add_more_sources": "➕ Añadir otra fuente",
+  "process_all_sources": "🔄 Procesar todas las fuentes ({count})",
+  "clear_sources": "🗑️ Limpiar todas las fuentes",
+  "sources_added": "✅ Fuente añadida {current} de {total}",
+  "all_sources_cleared": "🗑️ Todas las fuentes eliminadas",
+  "no_sources_to_process": "❌ No hay fuentes para procesar. Por favor, añade contenido primero.",
+  "processing_multiple_sources": "🔄 Procesando {count} fuentes juntas...",
+  "combined_sources_title": "Análisis combinado de {count} fuentes",
+  "collecting_mode": "📦 Modo de recopilación: añade más fuentes o procesa todas cuando estés listo",
+  "retry_button": "🔄 Reintentar",
+  "cancel_button": "❌ Cancelar"
 }

@@ -43,6 +43,20 @@ class BotConfig:
     # Logging settings
     log_level: str = "INFO"
 
+    # API settings
+    api_enabled: bool = True
+    api_host: str = "0.0.0.0"
+    api_port: int = 10000
+    api_cors_origins: List[str] = field(default_factory=lambda: ["*"])
+
+    # Storage settings
+    storage_base_path: str = "./storage"
+    extracted_text_path: str = "./storage/extracted"
+    processing_results_path: str = "./storage/results"
+    uploads_path: str = "./storage/uploads"
+    max_file_size_mb: int = 50
+    file_retention_days: int = 90
+
     @classmethod
     def from_env(cls) -> "BotConfig":
         """Create configuration from environment variables."""
@@ -85,6 +99,22 @@ class BotConfig:
         # Logging
         log_level = os.getenv("LOG_LEVEL", "INFO")
 
+        # API settings
+        api_enabled_str = os.getenv("API_ENABLED", "true").lower()
+        api_enabled = api_enabled_str in ("true", "1", "yes", "on")
+        api_host = os.getenv("API_HOST", "0.0.0.0")
+        api_port = int(os.getenv("API_PORT", "10000"))
+        api_cors_origins_str = os.getenv("API_CORS_ORIGINS", "*")
+        api_cors_origins = [origin.strip() for origin in api_cors_origins_str.split(",")]
+
+        # Storage settings
+        storage_base_path = os.getenv("STORAGE_BASE_PATH", "./storage")
+        extracted_text_path = os.getenv("EXTRACTED_TEXT_PATH", f"{storage_base_path}/extracted")
+        processing_results_path = os.getenv("PROCESSING_RESULTS_PATH", f"{storage_base_path}/results")
+        uploads_path = os.getenv("UPLOADS_PATH", f"{storage_base_path}/uploads")
+        max_file_size_mb = int(os.getenv("MAX_FILE_SIZE_MB", "50"))
+        file_retention_days = int(os.getenv("FILE_RETENTION_DAYS", "90"))
+
         return cls(
             bot_token=bot_token,
             database_url=database_url,
@@ -101,6 +131,16 @@ class BotConfig:
             bot_version=bot_version,
             log_level=log_level,
             MAINTAINER_CHAT_ID=maintainer_chat_id,
+            api_enabled=api_enabled,
+            api_host=api_host,
+            api_port=api_port,
+            api_cors_origins=api_cors_origins,
+            storage_base_path=storage_base_path,
+            extracted_text_path=extracted_text_path,
+            processing_results_path=processing_results_path,
+            uploads_path=uploads_path,
+            max_file_size_mb=max_file_size_mb,
+            file_retention_days=file_retention_days,
         )
 
     @property

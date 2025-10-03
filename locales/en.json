@@ -38,5 +38,16 @@
   "error_web_extract": "❌ Could not extract content from web page. Please check the link.",
   "error_web_no_content": "❌ No meaningful content found on the web page.",
   "web_scraping": "🌐 Scraping webpage...",
-  "web_article_source": "Web article"
+  "web_article_source": "Web article",
+  "add_more_sources": "➕ Add Another Source",
+  "process_all_sources": "🔄 Process All Sources ({count})",
+  "clear_sources": "🗑️ Clear All Sources",
+  "sources_added": "✅ Added source {current} of {total}",
+  "all_sources_cleared": "🗑️ All sources cleared",
+  "no_sources_to_process": "❌ No sources to process. Please add some content first.",
+  "processing_multiple_sources": "🔄 Processing {count} sources together...",
+  "combined_sources_title": "Combined Analysis of {count} Sources",
+  "collecting_mode": "📦 Collecting mode: Add more sources or process all when ready",
+  "retry_button": "🔄 Retry",
+  "cancel_button": "❌ Cancel"
 }

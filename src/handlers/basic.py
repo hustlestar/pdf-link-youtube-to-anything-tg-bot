@@ -16,13 +16,14 @@ logger = logging.getLogger(__name__)
 class BasicHandlers:
     """Handles basic bot commands like /start, /help, /about."""
 
-    def __init__(self, locale_manager: LocaleManager, keyboard_manager: KeyboardManager, database: DatabaseManager, config, ai_processor=None, content_storage=None):
+    def __init__(self, locale_manager: LocaleManager, keyboard_manager: KeyboardManager, database: DatabaseManager, config, ai_processor=None, content_storage=None, message_handler=None):
         self.locale_manager = locale_manager
         self.keyboard_manager = keyboard_manager
         self.database = database
         self.config = config
         self.ai_processor = ai_processor
         self.content_storage = content_storage
+        self.message_handler = message_handler
 
     async def start_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /start command."""
@@ -142,11 +143,34 @@ class BasicHandlers:
             elif query.data.startswith("select_"):
                 await self._handle_processing_selection(query, user.id, user_language)
 
+            elif query.data.startswith("lang_"):
+                await self._handle_language_selection(query, user.id, user_language)
+
             elif query.data.startswith("prompt_"):
                 await self._handle_prompt_request(query, user.id, user_language)
 
             elif query.data.startswith("process_"):
                 await self._handle_content_processing(query, user.id, user_language)
+            
+            elif query.data.startswith("add_more_"):
+                await self._handle_add_more_sources(query, user.id, user_language)
+            
+            elif query.data.startswith("process_all_"):
+                await self._handle_process_all_sources(query, user.id, user_language)
+            
+            elif query.data.startswith("clear_all_"):
+                await self._handle_clear_all_sources(query, user.id, user_language)
+            
+            elif query.data.startswith("combined_"):
+                await self._handle_combined_processing(query, user.id, user_language)
+
+            elif query.data.startswith("retry_"):
+                await self._handle_retry(query, user.id, user_language)
+
+            elif query.data.startswith("cancel_retry_"):
+                retry_id = query.data.replace("cancel_retry_", "")
+                self.content_storage.remove_retry_context(retry_id)
+                await query.edit_message_text("✅ Retry cancelled.")
 
             else:
                 logger.warning(f"Unknown callback data: {query.data}")
@@ -255,6 +279,7 @@ class BasicHandlers:
 
             content = content_data['content']
             source_type = content_data['source_type']
+            output_language = content_data.get('output_language', 'en')  # Default to English
 
             # Show processing message
             processing_messages = {
@@ -262,7 +287,7 @@ class BasicHandlers:
                 "mvp_plan": "🚀 Creating MVP plan...",
                 "content_ideas": "💡 Generating content ideas..."
             }
-            
+
             processing_msg = processing_messages.get(processing_type, "⏳ Processing...")
             await query.edit_message_text(processing_msg)
 
@@ -270,7 +295,8 @@ class BasicHandlers:
                 content=content,
                 processing_type=processing_type,
                 source_type=source_type,
-                user_id=user_id
+                user_id=user_id,
+                language=output_language
             )
 
             if result:
@@ -338,20 +364,20 @@ class BasicHandlers:
             
             logger.info(f"Updated content state to 'awaiting_prompt' for content {content_id}")
 
-            # Show prompt options
-            keyboard = self.keyboard_manager.get_prompt_options_keyboard(content_id, processing_type, user_language)
-            
+            # Show language selection options
+            keyboard = self.keyboard_manager.get_language_processing_keyboard(content_id, processing_type, user_language)
+
             processing_names = {
                 "summary": "📄 Summary",
-                "mvp_plan": "🚀 MVP Plan", 
+                "mvp_plan": "🚀 MVP Plan",
                 "content_ideas": "💡 Content Ideas"
             }
-            
+
             selected_name = processing_names.get(processing_type, processing_type.replace("_", " ").title())
-            
+
             await query.edit_message_text(
                 f"You selected: **{selected_name}**\n\n"
-                f"Would you like to add custom instructions for the AI, or process with default settings?",
+                f"Choose the output language:",
                 reply_markup=keyboard,
                 parse_mode="Markdown"
             )
@@ -359,6 +385,61 @@ class BasicHandlers:
         except Exception as e:
             logger.error(f"Error in processing selection: {e}")
             await query.edit_message_text("❌ Error processing selection. Please try again.")
+
+    async def _handle_language_selection(self, query, user_id: int, user_language: str) -> None:
+        """Handle language selection for processing."""
+        if not self.content_storage:
+            await query.edit_message_text("❌ Content storage is not available.")
+            return
+
+        try:
+            # Parse callback data: lang_{language}_{processing_type}_{content_id}
+            parts = query.data.split("_")
+            if len(parts) < 4:
+                await query.edit_message_text("❌ Invalid language selection.")
+                return
+
+            output_language = parts[1]  # en, ru, es
+            processing_type = parts[2]  # summary, mvp_plan, content_ideas
+            content_id = "_".join(parts[3:])  # in case content_id contains underscores
+
+            content_data = self.content_storage.get_content(content_id)
+            if not content_data:
+                await query.edit_message_text("❌ Content not found or expired. Please try again.")
+                return
+
+            # Store the selected language in content data
+            self.content_storage.update_content_state(
+                content_id=content_id,
+                processing_type=processing_type,
+                output_language=output_language,
+                processing_state="awaiting_prompt"
+            )
+
+            # Show prompt options with language selected
+            keyboard = self.keyboard_manager.get_prompt_options_keyboard(content_id, processing_type, user_language)
+
+            language_names = {"en": "English", "ru": "Russian", "es": "Spanish"}
+            lang_name = language_names.get(output_language, output_language)
+
+            processing_names = {
+                "summary": "📄 Summary",
+                "mvp_plan": "🚀 MVP Plan",
+                "content_ideas": "💡 Content Ideas"
+            }
+
+            selected_name = processing_names.get(processing_type, processing_type.replace("_", " ").title())
+
+            await query.edit_message_text(
+                f"✅ **{selected_name}** in **{lang_name}**\n\n"
+                f"Would you like to add custom instructions for the AI, or process with default settings?",
+                reply_markup=keyboard,
+                parse_mode="Markdown"
+            )
+
+        except Exception as e:
+            logger.error(f"Error in language selection: {e}")
+            await query.edit_message_text("❌ Error processing language selection. Please try again.")
 
     async def _handle_prompt_request(self, query, user_id: int, user_language: str) -> None:
         """Handle request for custom user prompt."""
@@ -412,3 +493,214 @@ class BasicHandlers:
         except Exception as e:
             logger.error(f"Error in prompt request: {e}")
             await query.edit_message_text("❌ Error processing prompt request. Please try again.")
+    
+    async def _handle_add_more_sources(self, query, user_id: int, user_language: str) -> None:
+        """Handle adding more sources to collection."""
+        try:
+            content_id = query.data.replace("add_more_", "")
+            
+            collecting_mode_text = self.locale_manager.get("collecting_mode", user_language)
+            
+            await query.edit_message_text(
+                f"{collecting_mode_text}\n\n"
+                f"Send me another:\n"
+                f"• PDF file or URL\n"
+                f"• YouTube video link\n"
+                f"• Web page URL",
+                parse_mode="Markdown"
+            )
+            
+        except Exception as e:
+            logger.error(f"Error in add more sources: {e}")
+            await query.edit_message_text("❌ Error. Please try again.")
+    
+    async def _handle_process_all_sources(self, query, user_id: int, user_language: str) -> None:
+        """Handle processing all collected sources together."""
+        if not self.ai_processor or not self.content_storage:
+            await query.edit_message_text("❌ Processing is not available.")
+            return
+        
+        try:
+            content_id = query.data.replace("process_all_", "")
+            
+            # Get all user's content
+            combined_data = self.content_storage.get_combined_content(user_id)
+            
+            if not combined_data:
+                no_sources_text = self.locale_manager.get("no_sources_to_process", user_language)
+                await query.edit_message_text(no_sources_text)
+                return
+            
+            # Show processing options for combined content
+            keyboard = [
+                [{"text": "📄 Summary", "callback_data": f"combined_summary_{user_id}"}],
+                [{"text": "🚀 MVP Plan", "callback_data": f"combined_mvp_{user_id}"}],
+                [{"text": "💡 Content Ideas", "callback_data": f"combined_ideas_{user_id}"}],
+            ]
+            
+            kb = self.keyboard_manager.create_inline_keyboard([keyboard], user_language)
+            
+            processing_text = self.locale_manager.get("processing_multiple_sources", user_language).format(
+                count=combined_data['total_sources']
+            )
+            
+            await query.edit_message_text(
+                f"{processing_text}\n\n"
+                f"Choose what you'd like me to do with all {combined_data['total_sources']} sources:",
+                reply_markup=kb,
+                parse_mode="Markdown"
+            )
+            
+        except Exception as e:
+            logger.error(f"Error in process all sources: {e}")
+            await query.edit_message_text("❌ Error processing sources. Please try again.")
+    
+    async def _handle_clear_all_sources(self, query, user_id: int, user_language: str) -> None:
+        """Handle clearing all collected sources."""
+        if not self.content_storage:
+            await query.edit_message_text("❌ Content storage is not available.")
+            return
+        
+        try:
+            # Clear all user's content
+            cleared_count = self.content_storage.clear_user_content(user_id)
+            
+            cleared_text = self.locale_manager.get("all_sources_cleared", user_language)
+            
+            await query.edit_message_text(
+                f"{cleared_text}\n\n"
+                f"Removed {cleared_count} source(s).\n\n"
+                f"Send me new content to process.",
+                parse_mode="Markdown"
+            )
+            
+        except Exception as e:
+            logger.error(f"Error in clear all sources: {e}")
+            await query.edit_message_text("❌ Error clearing sources. Please try again.")
+    
+    async def _handle_retry(self, query, user_id: int, user_language: str) -> None:
+        """Handle retry of failed operations."""
+        if not self.content_storage or not self.message_handler:
+            await query.edit_message_text("❌ Retry is not available.")
+            return
+
+        try:
+            # Parse retry_id from callback data
+            retry_id = query.data.replace("retry_", "")
+
+            # Get retry context
+            retry_context = self.content_storage.get_retry_context(retry_id)
+            if not retry_context:
+                await query.edit_message_text("❌ Retry context expired. Please try the operation again.")
+                return
+
+            operation_type = retry_context['operation_type']
+            params = retry_context['params']
+
+            # Show processing message
+            await query.edit_message_text("🔄 Retrying operation...")
+
+            # Re-execute the failed operation based on type
+            if operation_type == 'pdf_document':
+                document = params.get('document')
+                await self.message_handler._handle_pdf_document(query, document, user_language, user_id)
+
+            elif operation_type == 'pdf_url':
+                url = params.get('url')
+                await self.message_handler._handle_pdf_url(query, url, user_language, user_id)
+
+            elif operation_type == 'youtube_url':
+                url = params.get('url')
+                await self.message_handler._handle_youtube_url(query, url, user_language, user_id)
+
+            elif operation_type == 'web_url':
+                url = params.get('url')
+                await self.message_handler._handle_web_url(query, url, user_language, user_id)
+
+            elif operation_type == 'ai_message':
+                user_message = params.get('user_message')
+                await self.message_handler._handle_ai_message(query, user_message, user_language, user_id)
+
+            elif operation_type == 'content_processing':
+                content_id = params.get('content_id')
+                processing_type = params.get('processing_type')
+                # Get content data and process
+                content_data = self.content_storage.get_content(content_id)
+                if content_data:
+                    await self.message_handler._process_content_with_prompt(content_id, processing_type, user_id, user_language, query.message)
+                else:
+                    await query.edit_message_text("❌ Content not found or expired.")
+
+            # Remove retry context after successful retry attempt
+            self.content_storage.remove_retry_context(retry_id)
+
+        except Exception as e:
+            logger.error(f"Error in retry handler: {e}")
+            await query.edit_message_text("❌ Error retrying operation. Please try again.")
+
+    async def _handle_combined_processing(self, query, user_id: int, user_language: str) -> None:
+        """Handle processing of combined sources."""
+        if not self.ai_processor or not self.content_storage:
+            await query.edit_message_text("❌ Processing is not available.")
+            return
+
+        try:
+            # Parse processing type
+            if query.data.startswith("combined_summary_"):
+                processing_type = "summary"
+            elif query.data.startswith("combined_mvp_"):
+                processing_type = "mvp_plan"
+            elif query.data.startswith("combined_ideas_"):
+                processing_type = "content_ideas"
+            else:
+                await query.edit_message_text("❌ Invalid processing type.")
+                return
+            
+            # Get combined content
+            combined_data = self.content_storage.get_combined_content(user_id)
+            
+            if not combined_data:
+                no_sources_text = self.locale_manager.get("no_sources_to_process", user_language)
+                await query.edit_message_text(no_sources_text)
+                return
+            
+            # Show processing message
+            processing_text = self.locale_manager.get("processing_multiple_sources", user_language).format(
+                count=combined_data['total_sources']
+            )
+            await query.edit_message_text(processing_text)
+            
+            # Process combined content (use user's preferred language for combined processing)
+            result = await self.ai_processor.process_combined_content(
+                combined_data=combined_data,
+                processing_type=processing_type,
+                user_id=user_id,
+                language=user_language
+            )
+            
+            if result:
+                # Split long messages if needed
+                if len(result) > 4000:
+                    await query.edit_message_text(result[:4000] + "...", parse_mode="Markdown")
+                    
+                    remaining = result[4000:]
+                    while remaining:
+                        chunk = remaining[:4000]
+                        remaining = remaining[4000:]
+                        
+                        if remaining:
+                            chunk += "..."
+                        
+                        await query.message.reply_text(chunk, parse_mode="Markdown")
+                else:
+                    await query.edit_message_text(result, parse_mode="Markdown")
+                
+                # Clear processed content
+                self.content_storage.clear_user_content(user_id)
+                
+            else:
+                await query.edit_message_text("❌ Failed to process combined content. Please try again.")
+            
+        except Exception as e:
+            logger.error(f"Error in combined processing: {e}")
+            await query.edit_message_text("❌ Error processing combined content. Please try again.")
