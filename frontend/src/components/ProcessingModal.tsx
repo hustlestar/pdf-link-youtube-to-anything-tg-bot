@@ -44,12 +44,12 @@ export default function ProcessingModal({ isOpen, onClose, onSubmit, isLoading =
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-900 border border-border rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="bg-card border border-border rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
         <div className="flex items-center justify-between p-6 border-b border-border">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-primary" />
-            <h2 className="text-xl font-bold">Process Content with AI</h2>
+            <h2 className="text-xl font-bold text-foreground">Process Content with AI</h2>
           </div>
           <button
             onClick={onClose}
@@ -62,7 +62,7 @@ export default function ProcessingModal({ isOpen, onClose, onSubmit, isLoading =
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           <div>
-            <label className="block text-sm font-medium mb-3">Processing Type</label>
+            <label className="block text-sm font-medium text-foreground mb-3">Processing Type</label>
             <div className="space-y-2">
               {processingTypes.map((type) => (
                 <label
@@ -83,7 +83,7 @@ export default function ProcessingModal({ isOpen, onClose, onSubmit, isLoading =
                     className="mt-1"
                   />
                   <div className="flex-1">
-                    <div className="font-medium">{type.label}</div>
+                    <div className="font-medium text-foreground">{type.label}</div>
                     <div className="text-sm text-muted-foreground">{type.description}</div>
                   </div>
                 </label>
@@ -92,12 +92,12 @@ export default function ProcessingModal({ isOpen, onClose, onSubmit, isLoading =
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-2">Language</label>
+            <label className="block text-sm font-medium text-foreground mb-2">Language</label>
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
               disabled={isLoading}
-              className="w-full px-3 py-2 border border-border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             >
               {languages.map((lang) => (
                 <option key={lang.value} value={lang.value}>
@@ -108,7 +108,7 @@ export default function ProcessingModal({ isOpen, onClose, onSubmit, isLoading =
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-2">
+            <label className="block text-sm font-medium text-foreground mb-2">
               Custom Instructions <span className="text-muted-foreground font-normal">(optional)</span>
             </label>
             <textarea
@@ -117,7 +117,7 @@ export default function ProcessingModal({ isOpen, onClose, onSubmit, isLoading =
               disabled={isLoading}
               placeholder="Add any specific instructions or requirements..."
               rows={4}
-              className="w-full px-3 py-2 border border-border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+              className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-none"
             />
           </div>
 
@@ -126,14 +126,14 @@ export default function ProcessingModal({ isOpen, onClose, onSubmit, isLoading =
               type="button"
               onClick={onClose}
               disabled={isLoading}
-              className="flex-1 px-4 py-2 border border-border rounded-lg hover:bg-muted disabled:opacity-50"
+              className="flex-1 px-4 py-2 border border-border rounded-lg hover:bg-muted disabled:opacity-50 text-foreground font-medium"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isLoading}
-              className="flex-1 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 flex items-center justify-center gap-2"
+              className="flex-1 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 flex items-center justify-center gap-2 font-medium"
             >
               {isLoading ? (
                 <>

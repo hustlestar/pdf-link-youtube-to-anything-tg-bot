@@ -53,3 +53,12 @@
     color: hsl(var(--foreground));
   }
 }
+
+@layer utilities {
+  .bg-card {
+    background-color: hsl(var(--card));
+  }
+  .text-card-foreground {
+    color: hsl(var(--card-foreground));
+  }
+}

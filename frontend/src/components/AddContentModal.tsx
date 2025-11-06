@@ -11,7 +11,7 @@ interface AddContentModalProps {
 
 const SOURCE_TYPES = [
   { value: 'youtube', label: 'YouTube Video', placeholder: 'https://youtube.com/watch?v=...' },
-  { value: 'pdf', label: 'PDF URL', placeholder: 'https://example.com/document.pdf' },
+  { value: 'pdf_url', label: 'PDF URL', placeholder: 'https://example.com/document.pdf' },
   { value: 'web', label: 'Web Page', placeholder: 'https://example.com/article' },
 ]
 
@@ -63,18 +63,18 @@ export default function AddContentModal({ isOpen, onClose }: AddContentModalProp
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-lg shadow-xl max-w-2xl w-full border border-border">
+      <div className="bg-card rounded-lg shadow-xl max-w-2xl w-full border border-border">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div className="flex items-center gap-3">
             <LinkIcon className="w-5 h-5 text-primary" />
-            <h2 className="text-xl font-semibold">Add New Content</h2>
+            <h2 className="text-xl font-semibold text-foreground">Add New Content</h2>
           </div>
           <button
             onClick={handleClose}
             className="p-1 hover:bg-muted rounded-md transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5 text-foreground" />
           </button>
         </div>
 
@@ -82,7 +82,7 @@ export default function AddContentModal({ isOpen, onClose }: AddContentModalProp
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {/* Source Type Selection */}
           <div>
-            <label className="block text-sm font-medium mb-3">Content Type</label>
+            <label className="block text-sm font-medium text-foreground mb-3">Content Type</label>
             <div className="grid grid-cols-3 gap-3">
               {SOURCE_TYPES.map((type) => (
                 <button
@@ -103,7 +103,7 @@ export default function AddContentModal({ isOpen, onClose }: AddContentModalProp
 
           {/* URL Input */}
           <div>
-            <label htmlFor="url" className="block text-sm font-medium mb-2">
+            <label htmlFor="url" className="block text-sm font-medium text-foreground mb-2">
               URL
             </label>
             <input
@@ -112,7 +112,7 @@ export default function AddContentModal({ isOpen, onClose }: AddContentModalProp
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder={selectedSourceType?.placeholder}
-              className="w-full px-4 py-3 border border-border rounded-lg focus:ring-2 focus:ring-primary focus:border-primary bg-background"
+              className="w-full px-4 py-3 border border-border rounded-lg focus:ring-2 focus:ring-primary focus:border-primary bg-background text-foreground"
               required
             />
             <p className="mt-2 text-sm text-muted-foreground">
@@ -130,7 +130,7 @@ export default function AddContentModal({ isOpen, onClose }: AddContentModalProp
               className="mt-1 w-4 h-4 rounded border-border text-primary focus:ring-primary"
             />
             <div>
-              <label htmlFor="force-reprocess" className="font-medium text-sm cursor-pointer">
+              <label htmlFor="force-reprocess" className="font-medium text-sm text-foreground cursor-pointer">
                 Force Reprocess
               </label>
               <p className="text-xs text-muted-foreground mt-1">
@@ -144,7 +144,7 @@ export default function AddContentModal({ isOpen, onClose }: AddContentModalProp
             <button
               type="button"
               onClick={handleClose}
-              className="flex-1 px-4 py-3 border border-border rounded-lg hover:bg-muted transition-colors font-medium"
+              className="flex-1 px-4 py-3 border border-border rounded-lg hover:bg-muted transition-colors font-medium text-foreground"
             >
               Cancel
             </button>

@@ -93,6 +93,32 @@ class AIProcessor:
             logger.error(f"Error generating content ideas: {e}")
             return None
 
+    async def generate_blog_post(self, content: str, source_type: str, user_id: int, language: str = "en") -> Optional[str]:
+        """Generate an SEO-optimized blog post and YouTube video script from the content."""
+        try:
+            system_prompt = self.prompt_manager.get_system_prompt("blog_post", source_type)
+            if language != "en":
+                language_names = {"ru": "Russian", "es": "Spanish", "en": "English"}
+                lang_name = language_names.get(language, language)
+                system_prompt += f"\n\nIMPORTANT: Respond in {lang_name} language."
+            user_prompt = self.prompt_manager.get_user_prompt("blog_post", source_type, content)
+
+            if not system_prompt or not user_prompt:
+                logger.error("Failed to get prompts for blog post generation")
+                return None
+
+            response = await self.ai_provider.get_response(
+                message=user_prompt,
+                user_id=user_id,
+                system_prompt=system_prompt
+            )
+
+            return response
+
+        except Exception as e:
+            logger.error(f"Error generating blog post: {e}")
+            return None
+
     async def process_content(self, content: str, processing_type: str, source_type: str, user_id: int, language: str = "en") -> Optional[str]:
         """Process content based on the specified processing type."""
         try:
@@ -102,6 +128,8 @@ class AIProcessor:
                 return await self.generate_mvp_plan(content, source_type, user_id, language)
             elif processing_type == "content_ideas":
                 return await self.generate_content_ideas(content, source_type, user_id, language)
+            elif processing_type == "blog_post":
+                return await self.generate_blog_post(content, source_type, user_id, language)
             else:
                 logger.error(f"Unknown processing type: {processing_type}")
                 return None

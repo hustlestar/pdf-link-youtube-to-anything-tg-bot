@@ -195,7 +195,7 @@ export const BundleConfigModal: React.FC<BundleConfigModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+      <div className="bg-card rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <h2 className="text-xl font-semibold text-foreground">
@@ -222,7 +222,7 @@ export const BundleConfigModal: React.FC<BundleConfigModalProps> = ({
               <select
                 value={processingType}
                 onChange={(e) => setProcessingType(e.target.value)}
-                className="w-full px-3 py-2 border border-border rounded-md focus:ring-2 focus:ring-primary focus:border-primary bg-background"
+                className="w-full px-3 py-2 border border-border rounded-md focus:ring-2 focus:ring-primary focus:border-primary bg-background text-foreground"
               >
                 {PROCESSING_TYPES.map(type => (
                   <option key={type.value} value={type.value}>
@@ -239,7 +239,7 @@ export const BundleConfigModal: React.FC<BundleConfigModalProps> = ({
               <select
                 value={outputLanguage}
                 onChange={(e) => setOutputLanguage(e.target.value)}
-                className="w-full px-3 py-2 border border-border rounded-md focus:ring-2 focus:ring-primary focus:border-primary bg-background"
+                className="w-full px-3 py-2 border border-border rounded-md focus:ring-2 focus:ring-primary focus:border-primary bg-background text-foreground"
               >
                 {LANGUAGES.map(lang => (
                   <option key={lang.value} value={lang.value}>
@@ -260,7 +260,7 @@ export const BundleConfigModal: React.FC<BundleConfigModalProps> = ({
                 value={bundleName}
                 onChange={(e) => setBundleName(e.target.value)}
                 placeholder="My research bundle..."
-                className="w-full px-3 py-2 border border-border rounded-md focus:ring-2 focus:ring-primary focus:border-primary bg-background"
+                className="w-full px-3 py-2 border border-border rounded-md focus:ring-2 focus:ring-primary focus:border-primary bg-background text-foreground"
               />
             </div>
           )}
@@ -275,7 +275,7 @@ export const BundleConfigModal: React.FC<BundleConfigModalProps> = ({
               onChange={(e) => setCustomInstructions(e.target.value)}
               placeholder="Add any specific instructions or focus areas..."
               rows={3}
-              className="w-full px-3 py-2 border border-border rounded-md focus:ring-2 focus:ring-primary focus:border-primary bg-background"
+              className="w-full px-3 py-2 border border-border rounded-md focus:ring-2 focus:ring-primary focus:border-primary bg-background text-foreground"
             />
           </div>
 
@@ -325,7 +325,7 @@ export const BundleConfigModal: React.FC<BundleConfigModalProps> = ({
           <div className="flex gap-3">
             <button
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium border border-border hover:bg-accent rounded-md transition-colors"
+              className="px-4 py-2 text-sm font-medium border border-border hover:bg-accent rounded-md transition-colors text-foreground"
             >
               Cancel
             </button>

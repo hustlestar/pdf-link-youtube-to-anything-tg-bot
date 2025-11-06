@@ -335,29 +335,44 @@ class MessageHandler:
     async def _handle_pdf_url(self, update: Update, url: str, user_language: str, user_id: int) -> None:
         """Handle PDF URL processing."""
         message = update.message
-        
+
         try:
             processing_msg = await message.reply_text("📄 Downloading and processing PDF from URL...", do_quote=True)
-            
-            text_content = await PDFProcessor.extract_text_from_url(url)
-            
+
+            # Save content to database using ContentService (shared with API)
+            try:
+                content, is_new = await self.content_service.get_or_create_from_url(
+                    url=url,
+                    source_type='pdf_url',
+                    user_id=user_id,
+                    force_reprocess=False
+                )
+                content_id = content['id']
+                text_content = await self.content_service.get_content_text(content_id)
+                logger.info(f"{'Created new' if is_new else 'Retrieved existing'} PDF content in database: {content_id}")
+            except Exception as e:
+                logger.error(f"Error saving PDF content to database: {e}")
+                await processing_msg.delete()
+                await message.reply_text("❌ Error processing PDF. Please try again.", do_quote=True)
+                return
+
             await processing_msg.delete()
-            
+
             if not text_content:
                 await message.reply_text("❌ Could not extract text from PDF URL. Please check the link.", do_quote=True)
                 return
-                
-            # Store content and show processing options
-            content_id = self.content_storage.store_content(
+
+            # Store workflow state in temporary storage (for UI interactions)
+            temp_content_id = self.content_storage.store_content(
                 content=text_content,
                 source_type="PDF URL",
-                source_info={"url": url},
+                source_info={"url": url, 'db_id': str(content_id)},
                 user_id=user_id
             )
-            
+
             # Check if user has other content stored
             user_content = self.content_storage.get_user_content(user_id)
-            keyboard = self.keyboard_manager.get_multi_content_keyboard(content_id, user_language, len(user_content))
+            keyboard = self.keyboard_manager.get_multi_content_keyboard(temp_content_id, user_language, len(user_content))
             
             sources_text = self.locale_manager.get("sources_added", user_language).format(
                 current=len(user_content), total=len(user_content)
@@ -492,52 +507,57 @@ class MessageHandler:
     async def _handle_web_url(self, update: Update, url: str, user_language: str, user_id: int) -> None:
         """Handle web page URL scraping."""
         message = update.message
-        
+
         try:
             processing_msg = await message.reply_text("🌐 Scraping web page content...", do_quote=True)
-            
-            domain_info = URLDetector.get_domain_info(url)
-            domain = domain_info['domain']
-            
-            web_data = await WebScraperProcessor.extract_content_from_url(url)
-            
-            await processing_msg.delete()
-            
-            if not web_data or not web_data.get('success'):
-                await message.reply_text("❌ Could not extract content from web page. Please check the link.", do_quote=True)
+
+            # Save content to database using ContentService (shared with API)
+            try:
+                content, is_new = await self.content_service.get_or_create_from_url(
+                    url=url,
+                    source_type='web',
+                    user_id=user_id,
+                    force_reprocess=False
+                )
+                content_id = content['id']
+                full_content = await self.content_service.get_content_text(content_id)
+                logger.info(f"{'Created new' if is_new else 'Retrieved existing'} web content in database: {content_id}")
+            except Exception as e:
+                logger.error(f"Error saving web content to database: {e}")
+                await processing_msg.delete()
+                await message.reply_text("❌ Error processing web page. Please try again.", do_quote=True)
                 return
-                
-            # Clean the extracted content
-            content = WebScraperProcessor.clean_extracted_content(web_data.get('content', ''))
-            
-            if not content or len(content.strip()) < 50:
+
+            await processing_msg.delete()
+
+            if not full_content or len(full_content.strip()) < 50:
                 await message.reply_text("❌ No meaningful content found on the web page.", do_quote=True)
                 return
-                
-            # Combine title and content
-            full_content = f"Title: {web_data.get('title', 'Unknown Title')}\n\n"
-            if web_data.get('description'):
-                full_content += f"Description: {web_data['description']}\n\n"
-            full_content += f"Content: {content}"
-            
-            # Store content and show processing options
-            content_id = self.content_storage.store_content(
+
+            # Get metadata for display
+            metadata = content.get('metadata', {})
+            domain_info = URLDetector.get_domain_info(url)
+            domain = domain_info['domain']
+
+            # Store workflow state in temporary storage (for UI interactions)
+            temp_content_id = self.content_storage.store_content(
                 content=full_content,
                 source_type="Web article",
                 source_info={
                     "url": url,
                     "domain": domain,
-                    "title": web_data.get('title'),
-                    "word_count": web_data.get('word_count', 0)
+                    "title": metadata.get('title', 'Unknown Title'),
+                    "word_count": metadata.get('word_count', 0),
+                    'db_id': str(content_id)
                 },
                 user_id=user_id
             )
-            
+
             # Check if user has other content stored
             user_content = self.content_storage.get_user_content(user_id)
-            keyboard = self.keyboard_manager.get_multi_content_keyboard(content_id, user_language, len(user_content))
-            
-            word_count = web_data.get('word_count', len(content.split()))
+            keyboard = self.keyboard_manager.get_multi_content_keyboard(temp_content_id, user_language, len(user_content))
+
+            word_count = metadata.get('word_count', 0)
             
             sources_text = self.locale_manager.get("sources_added", user_language).format(
                 current=len(user_content), total=len(user_content)
@@ -545,7 +565,7 @@ class MessageHandler:
             
             await message.reply_text(
                 f"✅ Web page scraped successfully!\n\n"
-                f"🌐 **{web_data.get('title', 'Unknown Title')}**\n"
+                f"🌐 **{metadata.get('title', 'Unknown Title')}**\n"
                 f"🔗 Source: {domain}\n"
                 f"📊 Extracted {word_count} words\n\n"
                 f"{sources_text}\n\n"

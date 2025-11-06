@@ -2,6 +2,7 @@
 
 import logging
 import tempfile
+from io import BytesIO
 from pathlib import Path
 from typing import Optional
 
@@ -63,12 +64,12 @@ class PDFProcessor:
         """Extract text from a PDF file path."""
         try:
             text_content = []
-            
+
             async with aiofiles.open(pdf_path, 'rb') as file:
                 pdf_content = await file.read()
-            
-            # Use pypdf to extract text
-            reader = pypdf.PdfReader(pdf_content)
+
+            # Use pypdf to extract text - wrap bytes in BytesIO
+            reader = pypdf.PdfReader(BytesIO(pdf_content))
             
             for page_num, page in enumerate(reader.pages):
                 try:
@@ -103,8 +104,8 @@ class PDFProcessor:
             # Read content
             content = file_obj.read()
 
-            # Use pypdf to extract text
-            reader = pypdf.PdfReader(content)
+            # Use pypdf to extract text - wrap bytes in BytesIO if needed
+            reader = pypdf.PdfReader(BytesIO(content) if isinstance(content, bytes) else content)
             text_content = []
 
             for page_num, page in enumerate(reader.pages):

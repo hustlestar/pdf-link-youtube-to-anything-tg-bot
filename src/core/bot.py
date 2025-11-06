@@ -59,7 +59,15 @@ class TelegramBot:
             self.content_service = ContentService(self.database, self.file_storage)
             logger.info("Content service initialized (shared with API)")
 
-            self.locale_manager = LocaleManager(default_language=self.config.default_language)
+            # Determine locales directory path (parent of src if running from src/)
+            import os
+            current_dir = os.getcwd()
+            if current_dir.endswith('/src') or current_dir.endswith('\\src'):
+                locales_path = os.path.join(os.path.dirname(current_dir), 'locales')
+            else:
+                locales_path = os.path.join(current_dir, 'locales')
+
+            self.locale_manager = LocaleManager(locales_dir=locales_path, default_language=self.config.default_language)
             logger.info("Locale manager initialized")
 
             self.keyboard_manager = KeyboardManager(self.locale_manager)

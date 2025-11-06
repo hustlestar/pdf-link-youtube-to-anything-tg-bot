@@ -64,8 +64,8 @@ export default function ContentDetailPage() {
       const job = await createJob.mutateAsync({
         content_id: id,
         processing_type: params.processingType,
-        language: params.language,
-        custom_prompt: params.customPrompt,
+        output_language: params.language,
+        user_prompt: params.customPrompt,
       })
 
       toast.success('Processing job created!')

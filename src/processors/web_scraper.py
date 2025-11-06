@@ -48,44 +48,41 @@ class WebScraperProcessor:
     @staticmethod
     async def extract_content_from_url(url: str) -> Optional[Dict[str, Any]]:
         """Extract content from a web URL using Crawl4AI.
-        
+
         Args:
             url: The web URL to scrape
-            
+
         Returns:
             Dictionary containing extracted content and metadata, or None if failed
         """
         try:
-            async with AsyncWebCrawler(verbose=False) as crawler:
+            async with AsyncWebCrawler(verbose=True, headless=True) as crawler:
                 # First, try basic crawling to get main content
                 result = await crawler.arun(
                     url=url,
                     word_count_threshold=10,
-                    extraction_strategy=None,
                     bypass_cache=True,
                     css_selector="article, main, .content, .post, .entry, [role='main']",
-                    exclude_tags=['nav', 'footer', 'header', 'aside', 'script', 'style'],
-                    remove_overlay_elements=True
+                    exclude_tags=['nav', 'footer', 'header', 'aside', 'script', 'style']
                 )
-                
+
                 if not result.success:
                     logger.error(f"Failed to crawl URL {url}: {result.error_message}")
                     return None
-                
+
                 main_content = result.cleaned_html or result.markdown or ""
-                
+
                 if not main_content or len(main_content.strip()) < 50:
                     # Fallback: try without CSS selector
                     result = await crawler.arun(
                         url=url,
                         word_count_threshold=10,
-                        bypass_cache=True,
-                        remove_overlay_elements=True
+                        bypass_cache=True
                     )
-                    
+
                     if not result.success:
                         return None
-                        
+
                     main_content = result.cleaned_html or result.markdown or ""
                 
                 if not main_content or len(main_content.strip()) < 50:
