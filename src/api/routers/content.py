@@ -99,6 +99,7 @@ async def list_content(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     source_type: Optional[str] = Query(None, description="Filter by source type"),
+    project_id: Optional[str] = Query(None, description="Filter by project ID (use 'none' for unassigned content)"),
     content_service: ContentService = Depends(get_content_service),
     user_id: int = Depends(get_current_user_id)
 ):
@@ -106,6 +107,7 @@ async def list_content(
 
     - Returns paginated list of content items
     - Can filter by source type
+    - Can filter by project_id (use 'none' for unassigned content)
     - Ordered by creation date (newest first)
     """
     try:
@@ -114,7 +116,8 @@ async def list_content(
             user_id=user_id,
             limit=page_size,
             offset=offset,
-            source_type=source_type
+            source_type=source_type,
+            project_id=project_id
         )
 
         return ContentListResponse(

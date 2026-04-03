@@ -445,7 +445,8 @@ class ContentService:
         user_id: int,
         limit: int = 20,
         offset: int = 0,
-        source_type: Optional[str] = None
+        source_type: Optional[str] = None,
+        project_id: Optional[str] = None
     ) -> Tuple[list, int]:
         """Get user's content with pagination.
 
@@ -454,36 +455,62 @@ class ContentService:
             limit: Page size
             offset: Page offset
             source_type: Filter by source type
+            project_id: Filter by project ID (use 'none' for unassigned content)
 
         Returns:
             Tuple of (content_list, total_count)
         """
         async with self.db._pool.acquire() as conn:
-            # Build query
+            # Build query parts
             where_clause = "WHERE ci.user_id = $1"
+            join_clause = ""
             params = [user_id]
 
             if source_type:
-                where_clause += " AND ci.source_type = $2"
+                where_clause += f" AND ci.source_type = ${len(params) + 1}"
                 params.append(source_type)
 
+            if project_id is not None:
+                if project_id.lower() == "none":
+                    where_clause += """
+                        AND NOT EXISTS (
+                            SELECT 1 FROM project_content pc_filter
+                            WHERE pc_filter.content_id = ci.id
+                        )
+                    """
+                else:
+                    join_clause = f"INNER JOIN project_content pc_filter ON ci.id = pc_filter.content_id AND pc_filter.project_id = ${len(params) + 1}::uuid"
+                    params.append(project_id)
+
             # Get total count
-            count_query = f"SELECT COUNT(*) FROM content_items ci {where_clause}"
+            count_query = f"""
+                SELECT COUNT(*)
+                FROM content_items ci
+                {join_clause}
+                {where_clause}
+            """
             total = await conn.fetchval(count_query, *params)
 
-            # Get items with tags in a single query using JSON aggregation
+            # Get items with tags and project_ids using subqueries to avoid DISTINCT/ORDER BY conflicts
             items_query = f"""
                 SELECT
                     ci.*,
                     COALESCE(
-                        json_agg(t.name ORDER BY t.name) FILTER (WHERE t.name IS NOT NULL),
+                        (SELECT json_agg(t.name ORDER BY t.name)
+                         FROM content_tags ct
+                         JOIN tags t ON ct.tag_id = t.id
+                         WHERE ct.content_id = ci.id),
                         '[]'
-                    ) as tags
+                    ) as tags,
+                    COALESCE(
+                        (SELECT json_agg(pc2.project_id)
+                         FROM project_content pc2
+                         WHERE pc2.content_id = ci.id),
+                        '[]'
+                    ) as project_ids
                 FROM content_items ci
-                LEFT JOIN content_tags ct ON ci.id = ct.content_id
-                LEFT JOIN tags t ON ct.tag_id = t.id
+                {join_clause}
                 {where_clause}
-                GROUP BY ci.id
                 ORDER BY ci.created_at DESC
                 LIMIT ${len(params) + 1} OFFSET ${len(params) + 2}
             """
@@ -493,10 +520,11 @@ class ContentService:
             items = []
             for row in rows:
                 item = self._parse_content_row(row)
-                # tags are already included as JSON array from the query
                 import json
                 if isinstance(item.get('tags'), str):
                     item['tags'] = json.loads(item['tags'])
+                if isinstance(item.get('project_ids'), str):
+                    item['project_ids'] = json.loads(item['project_ids'])
                 items.append(item)
 
             return items, total
@@ -519,14 +547,20 @@ class ContentService:
                 SELECT
                     ci.*,
                     COALESCE(
-                        json_agg(t.name ORDER BY t.name) FILTER (WHERE t.name IS NOT NULL),
+                        (SELECT json_agg(t.name ORDER BY t.name)
+                         FROM content_tags ct
+                         JOIN tags t ON ct.tag_id = t.id
+                         WHERE ct.content_id = ci.id),
                         '[]'
-                    ) as tags
+                    ) as tags,
+                    COALESCE(
+                        (SELECT json_agg(pc.project_id)
+                         FROM project_content pc
+                         WHERE pc.content_id = ci.id),
+                        '[]'
+                    ) as project_ids
                 FROM content_items ci
-                LEFT JOIN content_tags ct ON ci.id = ct.content_id
-                LEFT JOIN tags t ON ct.tag_id = t.id
                 WHERE ci.id = $1 AND ci.user_id = $2
-                GROUP BY ci.id
                 """,
                 content_id,
                 user_id
@@ -536,9 +570,10 @@ class ContentService:
                 return None
 
             content = self._parse_content_row(row)
-            # Parse tags JSON array
             if isinstance(content.get('tags'), str):
                 content['tags'] = json.loads(content['tags'])
+            if isinstance(content.get('project_ids'), str):
+                content['project_ids'] = json.loads(content['project_ids'])
 
             return content
 

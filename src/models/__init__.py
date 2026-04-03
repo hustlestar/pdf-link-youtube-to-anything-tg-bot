@@ -7,6 +7,8 @@ asyncpg for performance and simplicity.
 
 from .base import metadata
 from .users import users_table
+from .projects import projects_table
+from .project_content import project_content_table
 from .content import (
     content_items_table,
     processing_jobs_table,
@@ -21,6 +23,8 @@ __all__ = [
     "users_table",
     "content_items_table",
     "processing_jobs_table",
+    "projects_table",
+    "project_content_table",
     "SourceType",
     "ProcessingStatus",
     "JobProcessingType",

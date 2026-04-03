@@ -16,6 +16,9 @@ users_table = Table(
     metadata,
     Column("user_id", BigInteger, primary_key=True, comment="Telegram user ID"),
     Column("username", String(255), nullable=True, comment="Telegram username"),
+    Column("apple_id", String(255), nullable=True, unique=True, comment="Apple Sign In user ID"),
+    Column("email", String(255), nullable=True, comment="User email from Apple Sign In"),
+    Column("display_name", String(255), nullable=True, comment="User display name from Apple Sign In"),
     Column("language", String(10), nullable=False, default="en", server_default="en", comment="User's preferred language"),
     Column(
         "created_at",
@@ -36,8 +39,14 @@ users_table = Table(
 )
 
 # Index for faster language-based queries
-# Matches the index created in DatabaseManager._create_tables()
 users_language_index = Index(
     "idx_users_language",
     users_table.c.language,
+)
+
+# Index for Apple Sign In lookups
+users_apple_id_index = Index(
+    "idx_users_apple_id",
+    users_table.c.apple_id,
+    unique=True,
 )

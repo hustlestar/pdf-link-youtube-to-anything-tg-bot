@@ -23,6 +23,10 @@ app = FastAPI(
             "description": "Health check and status endpoints"
         },
         {
+            "name": "auth",
+            "description": "Authentication (Apple Sign In, Telegram, account linking)"
+        },
+        {
             "name": "content",
             "description": "Content upload, extraction, and management"
         },
@@ -33,6 +37,10 @@ app = FastAPI(
         {
             "name": "bundles",
             "description": "Content bundles and multi-content processing"
+        },
+        {
+            "name": "projects",
+            "description": "Project management for organizing content"
         },
         {
             "name": "tags",
@@ -55,12 +63,14 @@ app.add_middleware(
 )
 
 # Import and include routers
-from api.routers import health, content, processing, bundles, tags, prompts
+from api.routers import health, auth, content, processing, bundles, tags, prompts, projects
 
 app.include_router(health.router, prefix="/api", tags=["health"])
+app.include_router(auth.router, prefix="/api/v1", tags=["auth"])
 app.include_router(content.router, prefix="/api/v1", tags=["content"])
 app.include_router(processing.router, prefix="/api/v1", tags=["processing"])
 app.include_router(bundles.router, prefix="/api/v1", tags=["bundles"])
+app.include_router(projects.router, prefix="/api/v1", tags=["projects"])
 app.include_router(tags.router, prefix="/api/v1", tags=["tags"])
 app.include_router(prompts.router, prefix="/api/v1", tags=["prompts"])
 

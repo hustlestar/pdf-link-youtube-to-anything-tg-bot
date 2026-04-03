@@ -1,5 +1,6 @@
 """Processing service for AI job management."""
 
+import asyncio
 import logging
 from typing import Optional, Dict, Any, Tuple, List
 from uuid import UUID
@@ -61,19 +62,9 @@ class ProcessingService:
 
         job = await self._get_job_by_id(job_id)
 
-        # Execute if requested
+        # Execute in background if requested (non-blocking)
         if execute_immediately:
-            try:
-                await self.execute_job(job_id)
-                job = await self._get_job_by_id(job_id)
-            except Exception as e:
-                logger.error(f"Error executing job {job_id}: {e}")
-                await self._update_job_status(
-                    job_id,
-                    JobStatus.FAILED.value,
-                    error_message=str(e)
-                )
-                job = await self._get_job_by_id(job_id)
+            asyncio.create_task(self._execute_job_safe(job_id))
 
         return job
 
@@ -114,19 +105,9 @@ class ProcessingService:
 
         job = await self._get_job_by_id(job_id)
 
-        # Execute if requested
+        # Execute in background if requested (non-blocking)
         if execute_immediately:
-            try:
-                await self.execute_bundle_job(job_id)
-                job = await self._get_job_by_id(job_id)
-            except Exception as e:
-                logger.error(f"Error executing bundle job {job_id}: {e}")
-                await self._update_job_status(
-                    job_id,
-                    JobStatus.FAILED.value,
-                    error_message=str(e)
-                )
-                job = await self._get_job_by_id(job_id)
+            asyncio.create_task(self._execute_bundle_job_safe(job_id))
 
         return job
 
@@ -230,6 +211,31 @@ class ProcessingService:
                 error_message=str(e)
             )
             raise
+
+    async def _execute_job_safe(self, job_id: UUID) -> None:
+        """Execute a job in the background, catching errors."""
+        try:
+            await self.execute_job(job_id)
+        except Exception as e:
+            logger.error(f"Background job {job_id} failed: {e}")
+            await self._update_job_status(
+                job_id,
+                JobStatus.FAILED.value,
+                error_message=str(e)
+            )
+
+    async def _execute_bundle_job_safe(self, job_id: UUID) -> None:
+        """Execute a bundle job in the background, catching errors."""
+        try:
+            # Bundle jobs use the same execute_job path
+            await self.execute_job(job_id)
+        except Exception as e:
+            logger.error(f"Background bundle job {job_id} failed: {e}")
+            await self._update_job_status(
+                job_id,
+                JobStatus.FAILED.value,
+                error_message=str(e)
+            )
 
     async def execute_job(self, job_id: UUID) -> str:
         """Execute a processing job.

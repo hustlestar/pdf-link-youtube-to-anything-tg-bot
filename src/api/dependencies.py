@@ -1,5 +1,10 @@
 """FastAPI dependencies."""
 
+import logging
+import os
+
+from fastapi import Header, HTTPException
+
 from config.settings import BotConfig
 from core.database import DatabaseManager
 from core.ai_provider import OpenRouterProvider
@@ -8,10 +13,18 @@ from services.content_service import ContentService
 from services.processing_service import ProcessingService
 from services.tag_service import TagService
 from services.bundle_service import BundleService
+from services.project_service import ProjectService
+from services.auth_service import AuthService
 from processors.ai_processor import AIProcessor
+
+logger = logging.getLogger(__name__)
 
 # Load configuration
 config = BotConfig.from_env()
+
+# Dev mode fallback user ID
+DEV_MODE = os.environ.get("DEV_MODE", "").lower() in ("true", "1", "yes", "on")
+DEV_USER_ID = int(os.environ.get("DEV_USER_ID", "66395090"))
 
 # Initialize singletons
 _db_manager: DatabaseManager = None
@@ -20,7 +33,9 @@ _content_service: ContentService = None
 _processing_service: ProcessingService = None
 _tag_service: TagService = None
 _bundle_service: BundleService = None
+_project_service: ProjectService = None
 _ai_processor: AIProcessor = None
+_auth_service: AuthService = None
 
 
 async def get_database() -> DatabaseManager:
@@ -99,13 +114,62 @@ async def get_bundle_service() -> BundleService:
     return _bundle_service
 
 
-# Placeholder for future API key authentication
-async def get_current_user_id() -> int:
-    """Get current user ID (placeholder - returns demo user ID).
+async def get_project_service() -> ProjectService:
+    """Get project service instance."""
+    global _project_service
+    if _project_service is None:
+        db = await get_database()
+        _project_service = ProjectService(db)
+    return _project_service
 
-    In production, this would validate API key and return associated user_id.
-    For now, return your actual Telegram user ID.
+
+async def get_auth_service() -> AuthService:
+    """Get auth service instance."""
+    global _auth_service
+    if _auth_service is None:
+        db = await get_database()
+        _auth_service = AuthService(database=db, bot_token=config.bot_token)
+    return _auth_service
+
+
+async def get_current_user_id(
+    authorization: str = Header(None),
+) -> int:
+    """Extract and verify user ID from JWT bearer token.
+
+    Falls back to a hardcoded dev user ID when DEV_MODE is enabled
+    and no Authorization header is provided, to preserve backward
+    compatibility during development.
+
+    Args:
+        authorization: Bearer token from Authorization header
+
+    Returns:
+        Authenticated user's user_id (BigInteger PK)
+
+    Raises:
+        HTTPException 401: If token is missing, malformed, or invalid
     """
-    # Return your Telegram user ID so UI shows content from bot
-    # TODO: Implement proper API key authentication
-    return 66395090  # Your Telegram user ID
+    # Dev mode fallback: allow unauthenticated access with hardcoded user ID
+    if not authorization and DEV_MODE:
+        logger.debug(f"DEV_MODE: using fallback user_id={DEV_USER_ID}")
+        return DEV_USER_ID
+
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid authorization header",
+        )
+
+    token = authorization[7:]  # Strip "Bearer "
+
+    auth_service = await get_auth_service()
+    try:
+        payload = auth_service.verify_token(token)
+        return int(payload["sub"])
+    except Exception as e:
+        logger.warning(f"Token verification failed: {e}")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token",
+        )

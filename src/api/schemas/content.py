@@ -1,7 +1,7 @@
 """Content schemas for API."""
 
 from pydantic import BaseModel, Field
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from datetime import datetime
 from uuid import UUID
 
@@ -28,6 +28,7 @@ class ContentResponse(BaseModel):
     processing_status: str
     error_message: Optional[str]
     detected_language: Optional[str] = Field(None, description="Detected content language (en/ru/es)")
+    project_ids: List[UUID] = Field(default_factory=list, description="Project IDs this content belongs to")
     tags: list[str] = Field(default_factory=list, description="Content tags")
     created_at: datetime
     updated_at: datetime

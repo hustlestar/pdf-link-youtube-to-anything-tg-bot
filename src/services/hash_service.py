@@ -3,7 +3,7 @@
 import hashlib
 import logging
 from typing import BinaryIO
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 logger = logging.getLogger(__name__)
 
@@ -23,19 +23,26 @@ class HashService:
         """
         # Parse URL
         parsed = urlparse(url)
+        netloc = parsed.netloc.lower()
+        path = parsed.path.rstrip('/') or '/'
 
-        # Normalize:
-        # - Convert to lowercase
-        # - Remove query parameters and fragments
-        # - Remove trailing slashes from path
-        # - Sort query parameters if we decide to keep them (currently removed)
+        # For URLs where query params are part of the resource identity,
+        # preserve only the identity param (e.g. YouTube video ID).
+        # All other URLs: strip query params and fragments.
+        preserved_query = ''
+        youtube_hosts = {'www.youtube.com', 'youtube.com', 'm.youtube.com'}
+        if netloc in youtube_hosts and path == '/watch':
+            params = parse_qs(parsed.query)
+            if 'v' in params:
+                preserved_query = urlencode({'v': params['v'][0]})
+
         normalized_url = urlunparse((
             parsed.scheme.lower(),
-            parsed.netloc.lower(),
-            parsed.path.rstrip('/') or '/',
-            '',  # Remove params
-            '',  # Remove query
-            ''   # Remove fragment
+            netloc,
+            path,
+            '',
+            preserved_query,
+            ''
         ))
 
         # Calculate hash

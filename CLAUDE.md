@@ -158,3 +158,16 @@ Configuration:
 - `SUPPORTED_LANGUAGES`: Comma-separated language codes
 - `LOG_LEVEL`: Logging verbosity (DEBUG/INFO/WARNING/ERROR)
 - `PYTHONPATH`: Should be set to "src" for imports
+- `API_HOST`, `API_PORT`: API server binding (default: 0.0.0.0:10000)
+- `JWT_SECRET`: JWT signing secret (default dev value is insecure)
+- `STORAGE_BASE_PATH`: Root for file storage (default: ./storage/)
+
+## Critical Conventions
+
+- API routes are versioned under `/api/v1/`
+- JWT tokens use HS256, 30-day expiry; payload: `{sub, telegram_id, exp, iat}`
+- Content deduplication uses SHA256 hash — check before creating new content items
+- User IDs: Telegram users use their actual Telegram ID; Apple users get a deterministic BigInteger hash of their apple_id
+- File storage layout: `./storage/extracted/` (text), `./storage/results/` (AI outputs), `./storage/uploads/` (PDFs)
+- AI outputs are stored as files; the DB stores only the file path (`result_path`, `extracted_text_path`)
+- iOS app name is "ContentForge" — use this name consistently in UI strings and App Store metadata

@@ -153,3 +153,26 @@ temp/
 docker-compose.override.yml
 .claude
 storage
+
+# iOS / Xcode / Swift
+ios/ContentForge/.build/
+*.xcuserdata/
+xcuserdata/
+DerivedData/
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.playground/
+Pods/
+
+# Swift Package Manager
+.swiftpm/
+ios/ContentForge/Package.resolved
+
+# Node / Frontend
+node_modules/
+.next/

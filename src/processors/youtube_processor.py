@@ -10,8 +10,7 @@ import yt_dlp
 from processors.youtube_transcript_base import YouTubeTranscriptExtractor
 from processors.youtube_extractors import (
     YouTubeTranscriptApiExtractor,
-    PytubeExtractor,
-    YtDlpExtractor
+    YtDlpExtractor,
 )
 
 logger = logging.getLogger(__name__)
@@ -24,7 +23,6 @@ class YouTubeProcessor:
         """Initialize with multiple transcript extractors."""
         self.extractors: List[YouTubeTranscriptExtractor] = [
             YouTubeTranscriptApiExtractor(),  # Fastest and most reliable
-            PytubeExtractor(),                 # Good fallback
             YtDlpExtractor(),                  # Last resort, downloads files
         ]
 
