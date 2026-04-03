@@ -52,11 +52,15 @@ class TelegramBot:
             logger.info("Database initialized")
 
             # Initialize shared services (same as API uses)
-            from services.file_storage import FileStorageService
+            from extractors.registry import build_registry
             from services.content_service import ContentService
+            from services.file_storage import FileStorageService
 
             self.file_storage = FileStorageService(self.config)
-            self.content_service = ContentService(self.database, self.file_storage)
+            extractor_registry = build_registry(self.config)
+            self.content_service = ContentService(
+                self.database, self.file_storage, extractor_registry=extractor_registry
+            )
             logger.info("Content service initialized (shared with API)")
 
             # Determine locales directory path (parent of src if running from src/)

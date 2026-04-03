@@ -1,15 +1,23 @@
 """Content schemas for API."""
 
 from pydantic import BaseModel, Field
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Literal
 from datetime import datetime
 from uuid import UUID
+
+# Valid source types for URL-based content creation
+VALID_URL_SOURCE_TYPES = ("pdf_url", "youtube", "web", "instagram", "twitter")
+
+# All valid source types (including file-based)
+VALID_SOURCE_TYPES = ("pdf_url", "pdf_file", "youtube", "web", "instagram", "twitter")
 
 
 class ContentCreateFromURL(BaseModel):
     """Schema for creating content from URL."""
-    url: str = Field(..., description="Source URL (PDF, YouTube, or web page)")
-    source_type: str = Field(..., description="Content type: pdf_url, youtube, or web")
+    url: str = Field(..., description="Source URL (PDF, YouTube, web page, Instagram, or Twitter/X)")
+    source_type: Literal["pdf_url", "youtube", "web", "instagram", "twitter"] = Field(
+        ..., description="Content type: pdf_url, youtube, web, instagram, or twitter"
+    )
     force_reprocess: bool = Field(default=False, description="Force reprocessing if content exists")
     target_language: Optional[str] = Field(None, description="Target language for extraction (en/ru/es)")
 

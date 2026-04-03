@@ -26,11 +26,12 @@ async def create_content_from_url(
     content_service: ContentService = Depends(get_content_service),
     user_id: int = Depends(get_current_user_id)
 ):
-    """Create content from URL (PDF, YouTube, or web page).
+    """Create content from URL (PDF, YouTube, web page, Instagram, or Twitter/X).
 
     - Calculates content hash from URL
     - Returns existing content if already processed (unless force_reprocess=True)
     - Extracts and stores text if new content
+    - Accepted source_type values: pdf_url, youtube, web, instagram, twitter
     """
     try:
         content, is_new = await content_service.get_or_create_from_url(
@@ -98,7 +99,7 @@ async def upload_content(
 async def list_content(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
-    source_type: Optional[str] = Query(None, description="Filter by source type"),
+    source_type: Optional[str] = Query(None, description="Filter by source type (pdf_url, pdf_file, youtube, web, instagram, twitter)"),
     project_id: Optional[str] = Query(None, description="Filter by project ID (use 'none' for unassigned content)"),
     content_service: ContentService = Depends(get_content_service),
     user_id: int = Depends(get_current_user_id)

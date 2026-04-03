@@ -14,6 +14,8 @@ class SourceType(str, enum.Enum):
     PDF_FILE = "pdf_file"
     YOUTUBE = "youtube"
     WEB = "web"
+    INSTAGRAM = "instagram"
+    TWITTER = "twitter"
 
 
 class ProcessingStatus(str, enum.Enum):

@@ -5,14 +5,13 @@ from typing import Optional, Dict, Any, Tuple, Union
 from uuid import UUID
 from datetime import datetime
 
+from extractors.registry import ExtractorRegistry
 from models.content import SourceType, ProcessingStatus
-from services.hash_service import HashService
-from services.file_storage import FileStorageService
-from services.tag_service import TagService
-from processors.pdf_processor import PDFProcessor
-from processors.youtube_processor import YouTubeProcessor
-from processors.web_scraper import WebScraperProcessor
 from processors.ai_processor import AIProcessor
+from processors.pdf_processor import PDFProcessor
+from services.file_storage import FileStorageService
+from services.hash_service import HashService
+from services.tag_service import TagService
 
 logger = logging.getLogger(__name__)
 
@@ -20,19 +19,28 @@ logger = logging.getLogger(__name__)
 class ContentService:
     """Service for content management with deduplication."""
 
-    def __init__(self, database, file_storage: FileStorageService, ai_processor: Optional[AIProcessor] = None):
+    def __init__(
+        self,
+        database,
+        file_storage: FileStorageService,
+        ai_processor: Optional[AIProcessor] = None,
+        extractor_registry: Optional[ExtractorRegistry] = None,
+    ):
         """Initialize content service.
 
         Args:
             database: DatabaseManager instance
             file_storage: FileStorageService instance
             ai_processor: Optional AIProcessor for language/tag detection
+            extractor_registry: Optional ExtractorRegistry for URL-based extraction.
+                If not provided, a default registry is built automatically.
         """
         self.db = database
         self.file_storage = file_storage
         self.hash_service = HashService()
         self.tag_service = TagService(database)
         self.ai_processor = ai_processor
+        self._extractor_registry = extractor_registry
 
     async def get_or_create_from_url(
         self,
@@ -65,8 +73,17 @@ class ContentService:
         # Extract content
         extracted_text, metadata = await self._extract_from_url(url, source_type)
 
-        if not extracted_text:
+        # Allow media-only results (e.g. Instagram photo with no caption) where
+        # extracted_text is empty but media_paths exist in metadata.
+        has_media = bool(metadata.get("media_paths"))
+        if not extracted_text and not has_media:
             raise ValueError(f"Failed to extract content from {url}")
+
+        # Provide a minimal placeholder for media-only content so downstream
+        # code that reads the text file always gets something meaningful.
+        if not extracted_text and has_media:
+            media_count = len(metadata.get("media_paths", []))
+            extracted_text = f"[Media content: {media_count} item(s)]"
 
         # Detect language and generate tags using AI
         detected_language = target_language  # Use target if provided
@@ -231,77 +248,63 @@ class ContentService:
         return content, True
 
     async def _extract_from_url(self, url: str, source_type: str) -> Tuple[Optional[str], Dict]:
-        """Extract content from URL based on type.
+        """Extract content from URL using the extractor registry.
+
+        The registry maps *source_type* to a :class:`ContentExtractor`
+        implementation.  The extractor returns an :class:`ExtractionResult`
+        which is decomposed into ``(text, metadata)`` for backward
+        compatibility with the rest of the service layer.
 
         Args:
             url: Source URL
-            source_type: Content type
+            source_type: Content type key (e.g. ``"youtube"``, ``"pdf_url"``, ``"web"``).
 
         Returns:
             Tuple of (extracted_text, metadata)
         """
-        metadata = {}
+        if self._extractor_registry is None:
+            raise RuntimeError(
+                "ExtractorRegistry is not configured. "
+                "Pass an extractor_registry to ContentService.__init__."
+            )
+
+        extractor = self._extractor_registry.get(source_type)
+        if not extractor:
+            raise ValueError(f"No extractor registered for source type: {source_type}")
 
         try:
-            if source_type == SourceType.PDF_URL.value:
-                text = await PDFProcessor.extract_text_from_url(url)
-                metadata = {
-                    "url": url,
-                    "char_count": len(text) if text else 0
-                }
-                return text, metadata
+            result = await extractor.extract(url)
+        except Exception as exc:
+            logger.error("Extraction failed for url=%s source_type=%s: %s", url, source_type, exc)
+            raise
 
-            elif source_type == SourceType.YOUTUBE.value:
-                youtube_processor = YouTubeProcessor()
-                video_data = await youtube_processor.extract_content_from_url(url)
+        # Build text — handle media-only results (e.g. Instagram photo with no caption)
+        text = result.text if result.text is not None else ""
 
-                if not video_data:
-                    return None, {}
+        metadata = dict(result.metadata)
+        metadata["extraction_method"] = result.extraction_method
 
-                # Combine title and transcript
-                transcript = video_data.get('transcript', '')
-                title = video_data.get('title', '')
-                text = f"Title: {title}\n\nTranscript: {transcript}"
+        # Persist media items when present
+        if result.media_items:
+            media_paths = await self.file_storage.save_media_group(
+                self.hash_service.hash_url(url),
+                [
+                    {
+                        "data": item.data,
+                        "media_type": item.media_type,
+                        "index": item.index,
+                        "extension": item.extension,
+                    }
+                    for item in result.media_items
+                ],
+            )
+            metadata["media_paths"] = media_paths
+            metadata["media_types"] = [item.media_type for item in result.media_items]
+            metadata["is_carousel"] = result.is_carousel
 
-                metadata = {
-                    "url": url,
-                    "title": title,
-                    "duration": video_data.get('duration'),
-                    "char_count": len(text)
-                }
-                return text, metadata
+        return text, metadata
 
-            elif source_type == SourceType.WEB.value:
-                web_data = await WebScraperProcessor.extract_content_from_url(url)
-
-                if not web_data or not web_data.get('success'):
-                    return None, {}
-
-                content = WebScraperProcessor.clean_extracted_content(web_data.get('content', ''))
-                title = web_data.get('title', 'Unknown Title')
-                description = web_data.get('description', '')
-
-                text = f"Title: {title}\n\n"
-                if description:
-                    text += f"Description: {description}\n\n"
-                text += f"Content: {content}"
-
-                metadata = {
-                    "url": url,
-                    "title": title,
-                    "description": description,
-                    "word_count": web_data.get('word_count', 0),
-                    "char_count": len(text)
-                }
-                return text, metadata
-
-        except Exception as e:
-            logger.error(f"Error extracting from {url}: {e}")
-            return None, {}
-
-        return None, {}
-
-    def _parse_content_row(self, row) -> Dict[str, Any]:
+    def _parse_content_row(self, row) -> Optional[Dict[str, Any]]:
         """Parse content row and convert JSON fields."""
         import json
         if not row:

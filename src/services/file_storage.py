@@ -5,7 +5,7 @@ import logging
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Tuple, Optional
+from typing import Dict, List, Tuple, Optional
 from uuid import UUID
 
 logger = logging.getLogger(__name__)
@@ -24,13 +24,14 @@ class FileStorageService:
         self.extracted_path = Path(config.extracted_text_path)
         self.results_path = Path(config.processing_results_path)
         self.uploads_path = Path(config.uploads_path)
+        self.media_path = Path(config.storage_base_path) / "media"
 
         # Ensure directories exist
         self._ensure_directories()
 
     def _ensure_directories(self) -> None:
         """Create storage directories if they don't exist."""
-        for path in [self.extracted_path, self.results_path, self.uploads_path]:
+        for path in [self.extracted_path, self.results_path, self.uploads_path, self.media_path]:
             path.mkdir(parents=True, exist_ok=True)
             logger.info(f"Ensured directory exists: {path}")
 
@@ -186,6 +187,99 @@ class FileStorageService:
             logger.error(f"Error reading file {file_path}: {e}")
             return None
 
+    # Media type to file extension mapping
+    MEDIA_EXTENSION_MAP: Dict[str, str] = {
+        "video": "mp4",
+        "image": "jpg",
+        "audio": "mp3",
+    }
+
+    async def save_media(self, content_hash: str, media_data: bytes, media_type: str, index: int = 0) -> str:
+        """Save a media file (video, image, or audio) to storage.
+
+        Args:
+            content_hash: Content hash for filename
+            media_data: Raw media bytes
+            media_type: Type of media (video, image, audio)
+            index: Index for carousel/multi-media items
+
+        Returns:
+            Relative file path
+        """
+        date_subpath = self._get_date_subpath()
+        full_path = self.media_path / date_subpath
+        full_path.mkdir(parents=True, exist_ok=True)
+
+        extension = self.MEDIA_EXTENSION_MAP.get(media_type, media_type)
+        filename = f"{content_hash}_{index}.{extension}"
+        file_path = full_path / filename
+        relative_path = f"media/{date_subpath}/{filename}"
+
+        async with aiofiles.open(file_path, 'wb') as f:
+            await f.write(media_data)
+
+        logger.info(f"Saved media file ({media_type}): {relative_path} ({len(media_data)} bytes)")
+        return relative_path
+
+    async def save_media_group(self, content_hash: str, items: List[Dict]) -> List[str]:
+        """Save multiple media items for a single content entry (e.g., Instagram carousel).
+
+        Each item dict should contain:
+            - data (bytes): Raw media bytes
+            - media_type (str): Type of media (video, image, audio)
+            - index (int): Item index in the group
+            - extension (str, optional): Override file extension
+
+        Args:
+            content_hash: Content hash for filenames
+            items: List of media item dicts
+
+        Returns:
+            List of relative file paths
+        """
+        date_subpath = self._get_date_subpath()
+        full_path = self.media_path / date_subpath
+        full_path.mkdir(parents=True, exist_ok=True)
+
+        saved_paths: List[str] = []
+        for item in items:
+            extension = item.get("extension") or self.MEDIA_EXTENSION_MAP.get(item["media_type"], item["media_type"])
+            filename = f"{content_hash}_{item['index']}.{extension}"
+            file_path = full_path / filename
+            relative_path = f"media/{date_subpath}/{filename}"
+
+            async with aiofiles.open(file_path, 'wb') as f:
+                await f.write(item["data"])
+
+            saved_paths.append(relative_path)
+            logger.info(f"Saved media group item ({item['media_type']}): {relative_path} ({len(item['data'])} bytes)")
+
+        logger.info(f"Saved media group: {len(saved_paths)} items for hash {content_hash}")
+        return saved_paths
+
+    async def read_media(self, media_path: str) -> Optional[bytes]:
+        """Read a media file from storage.
+
+        Args:
+            media_path: Relative file path
+
+        Returns:
+            File content bytes or None if not found
+        """
+        file_path = Path(self.config.storage_base_path) / media_path
+
+        if not file_path.exists():
+            logger.warning(f"Media file not found: {file_path}")
+            return None
+
+        try:
+            async with aiofiles.open(file_path, 'rb') as f:
+                content = await f.read()
+            return content
+        except Exception as e:
+            logger.error(f"Error reading media file {file_path}: {e}")
+            return None
+
     async def delete_file(self, path: str) -> bool:
         """Delete a file.
 
@@ -222,7 +316,7 @@ class FileStorageService:
         cutoff_date = datetime.now() - timedelta(days=days)
         deleted_count = 0
 
-        for base_path in [self.extracted_path, self.results_path, self.uploads_path]:
+        for base_path in [self.extracted_path, self.results_path, self.uploads_path, self.media_path]:
             for file_path in base_path.rglob('*'):
                 if file_path.is_file():
                     file_mtime = datetime.fromtimestamp(file_path.stat().st_mtime)

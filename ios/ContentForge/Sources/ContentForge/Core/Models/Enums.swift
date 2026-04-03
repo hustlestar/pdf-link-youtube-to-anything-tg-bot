@@ -25,6 +25,8 @@ enum SourceType: String, Codable, CaseIterable {
     case pdfUpload = "pdf_upload"
     case youtube
     case web
+    case instagram
+    case twitter
 
     var displayName: String {
         switch self {
@@ -32,6 +34,8 @@ enum SourceType: String, Codable, CaseIterable {
         case .pdfUpload: "PDF Upload"
         case .youtube: "YouTube"
         case .web: "Web"
+        case .instagram: "Instagram"
+        case .twitter: "Twitter/X"
         }
     }
 
@@ -40,6 +44,8 @@ enum SourceType: String, Codable, CaseIterable {
         case .pdfUrl, .pdfUpload: "doc.richtext"
         case .youtube: "play.rectangle"
         case .web: "globe"
+        case .instagram: "camera"
+        case .twitter: "bubble.left"
         }
     }
 }

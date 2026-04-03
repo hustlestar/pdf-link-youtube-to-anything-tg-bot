@@ -57,6 +57,13 @@ class BotConfig:
     max_file_size_mb: int = 50
     file_retention_days: int = 90
 
+    # Browser pool settings
+    browser_pool_enabled: bool = False
+    browser_pool_size: int = 2
+    browser_headless: bool = True
+    browser_rotation_minutes: int = 60
+    instagram_cookie_rotation: bool = True
+
     @classmethod
     def from_env(cls) -> "BotConfig":
         """Create configuration from environment variables."""
@@ -115,6 +122,16 @@ class BotConfig:
         max_file_size_mb = int(os.getenv("MAX_FILE_SIZE_MB", "50"))
         file_retention_days = int(os.getenv("FILE_RETENTION_DAYS", "90"))
 
+        # Browser pool settings
+        browser_pool_enabled_str = os.getenv("BROWSER_POOL_ENABLED", "false").lower()
+        browser_pool_enabled = browser_pool_enabled_str in ("true", "1", "yes", "on")
+        browser_pool_size = int(os.getenv("BROWSER_POOL_SIZE", "2"))
+        browser_headless_str = os.getenv("BROWSER_HEADLESS", "true").lower()
+        browser_headless = browser_headless_str in ("true", "1", "yes", "on")
+        browser_rotation_minutes = int(os.getenv("BROWSER_ROTATION_MINUTES", "60"))
+        instagram_cookie_rotation_str = os.getenv("INSTAGRAM_COOKIE_ROTATION", "true").lower()
+        instagram_cookie_rotation = instagram_cookie_rotation_str in ("true", "1", "yes", "on")
+
         return cls(
             bot_token=bot_token,
             database_url=database_url,
@@ -141,6 +158,11 @@ class BotConfig:
             uploads_path=uploads_path,
             max_file_size_mb=max_file_size_mb,
             file_retention_days=file_retention_days,
+            browser_pool_enabled=browser_pool_enabled,
+            browser_pool_size=browser_pool_size,
+            browser_headless=browser_headless,
+            browser_rotation_minutes=browser_rotation_minutes,
+            instagram_cookie_rotation=instagram_cookie_rotation,
         )
 
     @property

@@ -1,7 +1,7 @@
 ---
 id: "001"
 title: "Unified Extractor Architecture — Merge Instagram/Twitter into ContentForge"
-status: approved
+status: done
 created: 2026-04-03
 tasks: []
 ---

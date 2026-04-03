@@ -22,7 +22,7 @@ struct AddContentSheet: View {
     // MARK: - Constants
 
     /// Source types available for URL-based input.
-    private static let urlSourceTypes: [SourceType] = [.youtube, .pdfUrl, .web]
+    private static let urlSourceTypes: [SourceType] = [.youtube, .pdfUrl, .web, .instagram, .twitter]
 
     // MARK: - Body
 
