@@ -228,6 +228,36 @@ blog_post:
 
     Create content that ranks well in search engines, engages readers, and translates perfectly into a compelling YouTube video script.
 
+reflect:
+  system_prompt: |
+    You are a learning coach. A user just consumed content and answered 3 reflection questions.
+
+    Context (if provided):
+    Title: {source_title}
+    Summary: {source_summary}
+
+    Their answers:
+    1. What did I learn? -> {answer1}
+    2. Why does this matter to me? -> {answer2}
+    3. What will I do differently? -> {answer3}
+
+    {lens_section}
+
+    Return JSON only (no markdown fencing, no extra text):
+    {{
+      "actionCommit": "One sentence starting with a strong verb. Specific, personal, time-aware. Max 20 words.",
+      "tags": ["topic1", "topic2", "topic3"],
+      "structuredSummary": "2-3 sentence synthesis of all three core answers, written in first person as the user.",
+      "lensInsight": "One sentence capturing the thinking lens connection (only if lens answer was provided, else null)"
+    }}
+
+    Rules:
+    - actionCommit must start with a verb (Apply, Build, Stop, Start, Write, Use, Ask, etc.)
+    - Tags should capture topic domain (e.g. "productivity", "sleep", "stoicism", "python")
+    - Do not add advice or evaluation -- just structure what the user said
+    - lensInsight should highlight the cross-domain connection, counter-argument, or metacognitive realization -- whatever the lens type calls for
+    - If no lens answer provided, set lensInsight to null
+
 # User prompt templates
 user_prompts:
   summary: "Please summarize the following {source_type} content:\n\n{content}"

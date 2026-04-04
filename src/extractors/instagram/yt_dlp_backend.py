@@ -1,8 +1,4 @@
-"""Instagram extraction backend using yt-dlp.
-
-Adapted from reel-post-saver's YtDlpDownloader.  Downloads media to
-temporary files to avoid holding large videos in memory.
-"""
+"""Instagram extraction backend using yt-dlp."""
 
 import asyncio
 import logging
@@ -35,16 +31,7 @@ _DEFAULT_HTTP_HEADERS = {
 
 
 class YtDlpInstagramBackend(ContentExtractor):
-    """Extract Instagram content using yt-dlp.
-
-    This is the fastest backend and should be tried first in the chain.
-
-    Args:
-        storage_state_manager: Optional cookie manager.  When provided the
-            backend converts Playwright cookies to Netscape format and
-            passes them to yt-dlp's ``cookiefile`` option.
-        user_agent: Override the default User-Agent header.
-    """
+    """Extract Instagram content using yt-dlp (fastest backend, tried first)."""
 
     def __init__(
         self,
@@ -59,7 +46,6 @@ class YtDlpInstagramBackend(ContentExtractor):
         return "yt-dlp-instagram"
 
     def supports_url(self, url: str) -> bool:
-        # Delegated via the parent InstagramExtractor chain.
         return True
 
     async def check_availability(self) -> bool:
@@ -71,10 +57,6 @@ class YtDlpInstagramBackend(ContentExtractor):
             except ImportError:
                 self._yt_dlp_available = False
         return self._yt_dlp_available
-
-    # ------------------------------------------------------------------
-    # Core extraction
-    # ------------------------------------------------------------------
 
     async def extract(self, url: str, **kwargs: Any) -> ExtractionResult:
         start = time.monotonic()
@@ -92,7 +74,6 @@ class YtDlpInstagramBackend(ContentExtractor):
             shortcode = kwargs.get("shortcode")
             author = info.get("uploader") or info.get("channel") or ""
 
-            # Carousel detection
             entries = info.get("entries")
             is_carousel = bool(entries)
 
@@ -129,10 +110,6 @@ class YtDlpInstagramBackend(ContentExtractor):
         finally:
             self._cleanup_cookie_file(cookie_file_path)
 
-    # ------------------------------------------------------------------
-    # yt-dlp info extraction (runs in thread executor)
-    # ------------------------------------------------------------------
-
     async def _extract_info(self, url: str, cookie_file_path: Optional[str]) -> Optional[dict[str, Any]]:
         import yt_dlp
 
@@ -142,8 +119,8 @@ class YtDlpInstagramBackend(ContentExtractor):
             "extract_flat": False,
             "format": "best",
             "http_headers": {
+                **_DEFAULT_HTTP_HEADERS,
                 "User-Agent": self._user_agent,
-                **{k: v for k, v in _DEFAULT_HTTP_HEADERS.items() if k != "User-Agent"},
             },
         }
         if cookie_file_path:
@@ -161,21 +138,9 @@ class YtDlpInstagramBackend(ContentExtractor):
             logger.error("yt-dlp extract_info failed: %s", exc)
             raise
 
-    # ------------------------------------------------------------------
-    # Media download helpers
-    # ------------------------------------------------------------------
-
     async def _download_single(self, info: dict[str, Any]) -> list[MediaItem]:
         """Download a single media item from yt-dlp info dict."""
-        media_url = info.get("url")
-
-        # Fallback: thumbnail URL (e.g. for image-only posts)
-        if not media_url:
-            thumbnails = info.get("thumbnails") or []
-            if thumbnails:
-                media_url = thumbnails[-1].get("url")
-                logger.info("[%s] Using thumbnail URL as media source", self.get_name())
-
+        media_url = self._resolve_media_url(info)
         if not media_url:
             logger.warning("[%s] No media URL found in info dict", self.get_name())
             return []
@@ -196,12 +161,7 @@ class YtDlpInstagramBackend(ContentExtractor):
         items: list[MediaItem] = []
 
         for idx, entry in enumerate(entries):
-            media_url = entry.get("url")
-            if not media_url:
-                thumbnails = entry.get("thumbnails") or []
-                if thumbnails:
-                    media_url = thumbnails[-1].get("url")
-
+            media_url = self._resolve_media_url(entry)
             if not media_url:
                 logger.warning("[%s] No URL for carousel item %d, skipping", self.get_name(), idx)
                 continue
@@ -220,12 +180,19 @@ class YtDlpInstagramBackend(ContentExtractor):
 
         return items
 
-    # ------------------------------------------------------------------
-    # Cookie helpers
-    # ------------------------------------------------------------------
+    @staticmethod
+    def _resolve_media_url(info: dict[str, Any]) -> Optional[str]:
+        """Extract a downloadable media URL, falling back to the last thumbnail."""
+        media_url = info.get("url")
+        if media_url:
+            return media_url
+        thumbnails = info.get("thumbnails") or []
+        if thumbnails:
+            return thumbnails[-1].get("url")
+        return None
 
     async def _prepare_cookie_file(self) -> Optional[str]:
-        """Fetch a storage state from the manager and write a Netscape cookie file."""
+        """Fetch a storage state and write a Netscape cookie file for yt-dlp."""
         if self._storage_state_manager is None:
             return None
 
@@ -239,16 +206,10 @@ class YtDlpInstagramBackend(ContentExtractor):
 
         netscape_text = playwright_to_netscape(cookies)
         fd, path = tempfile.mkstemp(suffix=".txt", prefix="ig_cookies_")
-        try:
-            with os.fdopen(fd, "w") as f:
-                f.write(netscape_text)
-            logger.info("[%s] Prepared cookie file from storage state id=%s", self.get_name(), state.get("id"))
-            return path
-        except Exception:
-            os.close(fd)
-            if os.path.exists(path):
-                os.unlink(path)
-            return None
+        with os.fdopen(fd, "w") as f:
+            f.write(netscape_text)
+        logger.info("[%s] Prepared cookie file from storage state id=%s", self.get_name(), state.get("id"))
+        return path
 
     @staticmethod
     def _cleanup_cookie_file(path: Optional[str]) -> None:

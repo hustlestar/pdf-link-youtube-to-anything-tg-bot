@@ -21,14 +21,11 @@ _YOUTUBE_URL_PATTERNS = [
     r"(?:https?://)?(?:m\.)?youtube\.com/watch\?v=",
 ]
 
+_DEFAULT_VIDEO_INFO: dict[str, Any] = {"title": "Unknown Title", "description": "", "duration": 0}
+
 
 class YouTubeExtractor(ContentExtractor):
-    """Extracts transcript and metadata from YouTube videos.
-
-    Internally delegates transcript retrieval to a
-    :class:`FallbackExtractorChain` containing
-    :class:`TranscriptApiBackend` and :class:`YtDlpTranscriptBackend`.
-    """
+    """Extracts transcript and metadata from YouTube videos via a fallback chain."""
 
     def __init__(self) -> None:
         self._transcript_chain = FallbackExtractorChain(
@@ -39,10 +36,6 @@ class YouTubeExtractor(ContentExtractor):
             ],
             timeout_seconds=120,
         )
-
-    # ------------------------------------------------------------------
-    # ContentExtractor interface
-    # ------------------------------------------------------------------
 
     def get_name(self) -> str:
         return "youtube"
@@ -55,30 +48,20 @@ class YouTubeExtractor(ContentExtractor):
         return await self._transcript_chain.check_availability()
 
     async def extract(self, url: str, **kwargs: Any) -> ExtractionResult:
-        """Extract transcript and metadata from a YouTube URL.
-
-        Returns an :class:`ExtractionResult` with
-        ``text = "Title: {title}\\n\\nTranscript: {transcript}"``
-        and metadata containing *url*, *title*, *duration*, and *char_count*.
-        """
         video_id = self.extract_video_id(url)
         if not video_id:
             raise ValueError(f"Could not extract video ID from URL: {url}")
 
         logger.info("Processing YouTube video: %s", video_id)
 
-        # Step 1 — video info (title, duration) via yt-dlp
         video_info = await self._get_video_info(url)
         title = video_info.get("title", "Unknown Title")
         duration = video_info.get("duration", 0)
 
-        # Step 2 — transcript via the fallback chain
         transcript_result = await self._transcript_chain.extract(url, video_id=video_id)
         transcript = transcript_result.text or ""
 
-        # Step 3 — assemble final result
         text = f"Title: {title}\n\nTranscript: {transcript}"
-        char_count = len(transcript)
 
         return ExtractionResult(
             text=text,
@@ -88,16 +71,12 @@ class YouTubeExtractor(ContentExtractor):
                 "video_id": video_id,
                 "title": title,
                 "duration": duration,
-                "char_count": char_count,
+                "char_count": len(transcript),
             },
             source_url=url,
             source_type="youtube",
             extraction_method=f"youtube/{transcript_result.extraction_method}",
         )
-
-    # ------------------------------------------------------------------
-    # URL parsing helpers — reused from legacy YouTubeProcessor
-    # ------------------------------------------------------------------
 
     @staticmethod
     def extract_video_id(url: str) -> Optional[str]:
@@ -117,17 +96,9 @@ class YouTubeExtractor(ContentExtractor):
             logger.error("Error extracting video ID from %s: %s", url, exc)
             return None
 
-    # ------------------------------------------------------------------
-    # Private helpers
-    # ------------------------------------------------------------------
-
     @staticmethod
     async def _get_video_info(url: str) -> dict[str, Any]:
-        """Retrieve basic video metadata via yt-dlp (no download).
-
-        yt-dlp's ``extract_info`` is a blocking call, so we run it in a
-        thread-pool executor to avoid stalling the event loop.
-        """
+        """Retrieve basic video metadata via yt-dlp in a thread executor."""
 
         def _sync_extract() -> dict[str, Any]:
             try:
@@ -147,7 +118,7 @@ class YouTubeExtractor(ContentExtractor):
                         }
             except Exception as exc:
                 logger.warning("Could not extract video info: %s", exc)
-            return {"title": "Unknown Title", "description": "", "duration": 0}
+            return dict(_DEFAULT_VIDEO_INFO)
 
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, _sync_extract)

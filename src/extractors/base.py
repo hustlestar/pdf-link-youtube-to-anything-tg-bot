@@ -1,7 +1,7 @@
 """Core abstractions for the unified content extraction system."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Optional
 
 
@@ -73,10 +73,5 @@ class ContentExtractor(ABC):
         ...
 
     async def check_availability(self) -> bool:
-        """Return True if this extractor's external dependencies are available.
-
-        Default implementation assumes the extractor is always available.
-        Subclasses should override when they depend on optional services
-        (e.g. Playwright browser pool, external APIs with health endpoints).
-        """
+        """Return True if this extractor's external dependencies are available."""
         return True

@@ -1,24 +1,4 @@
-"""Optional Playwright browser pool.
-
-Manages a configurable number of headless browser instances with
-periodic rotation and health checks.  If Playwright is not installed
-the module still imports successfully -- ``BrowserPool.is_available()``
-returns ``False`` and the rest of the application can skip browser-
-dependent code paths.
-
-Usage::
-
-    if BrowserPool.is_available():
-        pool = BrowserPool(pool_size=2)
-        await pool.start()
-        ctx = await pool.acquire()
-        try:
-            page = await ctx.new_page()
-            ...
-        finally:
-            await pool.release(ctx)
-        await pool.stop()
-"""
+"""Optional Playwright browser pool with rotation and health checks."""
 
 import asyncio
 import logging
@@ -28,9 +8,6 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Conditional Playwright import
-# ---------------------------------------------------------------------------
 try:
     from playwright.async_api import (
         BrowserContext,
@@ -42,15 +19,12 @@ try:
     _PLAYWRIGHT_AVAILABLE = True
 except ImportError:
     _PLAYWRIGHT_AVAILABLE = False
-    # Define placeholder types so the rest of the module parses.
     BrowserContext = Any  # type: ignore[assignment,misc]
     Browser = Any  # type: ignore[assignment,misc]
     Playwright = Any  # type: ignore[assignment,misc]
 
 
-# ---------------------------------------------------------------------------
-# Internal representation of a single browser slot in the pool
-# ---------------------------------------------------------------------------
+
 @dataclass
 class _BrowserSlot:
     """Internal bookkeeping for one browser in the pool."""
@@ -65,18 +39,7 @@ class _BrowserSlot:
 
 
 class BrowserPool:
-    """Pool of Playwright browser instances with rotation and health checks.
-
-    Args:
-        pool_size: Number of browser instances to maintain.
-        headless: Run browsers in headless mode.
-        rotation_minutes: Restart each browser after this many minutes.
-        health_check_minutes: Interval between health-check sweeps.
-        browser_type: Playwright browser engine (``"chromium"``,
-            ``"firefox"``, ``"webkit"``).
-        storage_state: Optional Playwright storage-state dict to seed
-            each new browser context with (cookies, localStorage).
-    """
+    """Pool of Playwright browser instances with rotation and health checks."""
 
     def __init__(
         self,
@@ -109,18 +72,9 @@ class BrowserPool:
         self._health_check_task: Optional[asyncio.Task[None]] = None
         self._running = False
 
-    # ------------------------------------------------------------------
-    # Class-level availability check
-    # ------------------------------------------------------------------
-
     @classmethod
     def is_available(cls) -> bool:
-        """Return ``True`` if Playwright is importable."""
         return _PLAYWRIGHT_AVAILABLE
-
-    # ------------------------------------------------------------------
-    # Lifecycle
-    # ------------------------------------------------------------------
 
     async def start(self) -> None:
         """Launch browser instances and start background maintenance."""
@@ -177,19 +131,8 @@ class BrowserPool:
 
         logger.info("Browser pool stopped")
 
-    # ------------------------------------------------------------------
-    # Acquire / Release
-    # ------------------------------------------------------------------
-
     async def acquire(self) -> "BrowserContext":
-        """Get a new ``BrowserContext`` from a healthy browser.
-
-        The context is created on a round-robin selected healthy browser.
-        Callers **must** call :meth:`release` when finished.
-
-        Raises:
-            RuntimeError: If no healthy browser is available.
-        """
+        """Get a new BrowserContext from a healthy browser (round-robin)."""
         async with self._lock:
             healthy_slots = [s for s in self._slots if s.is_healthy and s.browser]
             if not healthy_slots:
@@ -215,11 +158,7 @@ class BrowserPool:
         return context
 
     async def release(self, context: "BrowserContext") -> None:
-        """Return a browser context to the pool (closes it).
-
-        Args:
-            context: The context previously obtained via :meth:`acquire`.
-        """
+        """Return a browser context to the pool (closes it)."""
         try:
             await context.close()
         except Exception:
@@ -237,10 +176,6 @@ class BrowserPool:
                     return
 
         logger.warning("Released context was not tracked by any slot")
-
-    # ------------------------------------------------------------------
-    # Internal: slot lifecycle
-    # ------------------------------------------------------------------
 
     async def _launch_slot(self, slot: _BrowserSlot) -> None:
         """Launch Playwright + browser for a single slot."""
@@ -292,10 +227,6 @@ class BrowserPool:
             logger.info("Rotating browser slot %s", slot.slot_id)
             await self._shutdown_slot(slot)
             await self._launch_slot(slot)
-
-    # ------------------------------------------------------------------
-    # Background tasks
-    # ------------------------------------------------------------------
 
     def _start_background_tasks(self) -> None:
         """Kick off periodic rotation and health-check loops."""
@@ -382,10 +313,6 @@ class BrowserPool:
             slot.is_healthy = False
             slot.last_error = str(exc)
             return False
-
-    # ------------------------------------------------------------------
-    # Diagnostics
-    # ------------------------------------------------------------------
 
     def get_status(self) -> dict[str, Any]:
         """Return a summary of the pool state (useful for health endpoints)."""

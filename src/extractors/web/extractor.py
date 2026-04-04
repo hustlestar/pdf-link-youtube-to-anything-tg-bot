@@ -1,7 +1,4 @@
-"""Web page content extractor using Crawl4AI.
-
-Adapted from the legacy ``WebScraperProcessor``.
-"""
+"""Web page content extractor using Crawl4AI."""
 
 import logging
 import re
@@ -14,11 +11,7 @@ from extractors.base import ContentExtractor, ExtractionResult
 
 logger = logging.getLogger(__name__)
 
-# Domains that have their own dedicated extractors and must NOT be handled as
-# generic web pages.  Instagram and Twitter will be added once T6/T7 land; they
-# are included here proactively so the web extractor never accidentally claims
-# those URLs.
-_EXCLUDED_DOMAINS = {
+_EXCLUDED_DOMAINS = frozenset({
     "youtube.com",
     "www.youtube.com",
     "m.youtube.com",
@@ -30,21 +23,11 @@ _EXCLUDED_DOMAINS = {
     "www.twitter.com",
     "x.com",
     "www.x.com",
-}
-
-_YOUTUBE_PATTERNS = [
-    r"(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/)",
-    r"youtube\.com/shorts/",
-    r"m\.youtube\.com/watch\?v=",
-]
+})
 
 
 class WebExtractor(ContentExtractor):
-    """Extracts the main textual content from any HTTP(S) web page.
-
-    Excludes URLs that belong to YouTube, PDF, Instagram, or Twitter sources
-    so that the dedicated extractors handle them instead.
-    """
+    """Extracts the main textual content from any HTTP(S) web page."""
 
     def get_name(self) -> str:
         return "web"
@@ -61,16 +44,9 @@ class WebExtractor(ContentExtractor):
         except Exception:
             return False
 
-        # Exclude PDF URLs
-        url_lower = url.lower()
-        if url_lower.endswith(".pdf") or "pdf" in url_lower:
+        if parsed.path.lower().endswith(".pdf"):
             return False
 
-        # Exclude YouTube URLs
-        if any(re.search(pattern, url, re.IGNORECASE) for pattern in _YOUTUBE_PATTERNS):
-            return False
-
-        # Exclude social-media domains with dedicated extractors
         domain = parsed.netloc.lower()
         if domain in _EXCLUDED_DOMAINS:
             return False
@@ -128,13 +104,8 @@ class WebExtractor(ContentExtractor):
             extraction_method=self.get_name(),
         )
 
-    # ------------------------------------------------------------------
-    # Private helpers — ported from legacy WebScraperProcessor
-    # ------------------------------------------------------------------
-
     @staticmethod
     def _pick_content(result: Any) -> str:
-        """Select the best textual representation from a crawl result."""
         return result.cleaned_html or result.markdown or ""
 
     @staticmethod

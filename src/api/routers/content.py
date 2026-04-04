@@ -13,6 +13,7 @@ from api.schemas.content import (
     ContentWithText,
     ContentListResponse
 )
+from extractors.base import ExtractionError
 from services.content_service import ContentService
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,12 @@ async def create_content_from_url(
         return content
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except ExtractionError as e:
+        logger.warning(f"All extractors failed for URL {data.url}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Content extraction failed: {e.message}",
+        )
     except Exception as e:
         logger.error(f"Error creating content from URL: {e}", exc_info=True)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to process content")

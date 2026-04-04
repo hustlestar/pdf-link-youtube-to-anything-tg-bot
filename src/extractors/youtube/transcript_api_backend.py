@@ -14,10 +14,7 @@ PREFERRED_LANGUAGES = ["en", "en-US", "en-GB", "ru", "es"]
 
 
 class TranscriptApiBackend(ContentExtractor):
-    """Extracts YouTube transcripts via the youtube-transcript-api library (v1.x instance API).
-
-    This is the fastest backend and should be tried first.
-    """
+    """Extracts YouTube transcripts via youtube-transcript-api (fastest backend, tried first)."""
 
     def __init__(self) -> None:
         self._api = YouTubeTranscriptApi()
@@ -26,23 +23,15 @@ class TranscriptApiBackend(ContentExtractor):
         return "youtube-transcript-api"
 
     def supports_url(self, url: str) -> bool:
-        # Delegation-only backend; URL support is decided by the parent YouTubeExtractor.
-        return True
-
-    async def check_availability(self) -> bool:
         return True
 
     async def extract(self, url: str, **kwargs: Any) -> ExtractionResult:
-        """Extract transcript using youtube-transcript-api.
-
-        Expects ``video_id`` in *kwargs*.
-        """
         video_id: str = kwargs["video_id"]
         logger.info("[%s] Attempting extraction for video %s", self.get_name(), video_id)
 
         loop = asyncio.get_running_loop()
         transcript_text = await loop.run_in_executor(None, self._fetch_transcript, video_id)
-        if not transcript_text or len(transcript_text.strip()) <= 50:
+        if not transcript_text or len(transcript_text) <= 50:
             raise RuntimeError(f"No usable transcript returned for {video_id}")
 
         return ExtractionResult(
@@ -53,10 +42,6 @@ class TranscriptApiBackend(ContentExtractor):
             source_type="youtube",
             extraction_method=self.get_name(),
         )
-
-    # ------------------------------------------------------------------
-    # Private helpers — adapted from the legacy YouTubeTranscriptApiExtractor
-    # ------------------------------------------------------------------
 
     def _fetch_transcript(self, video_id: str) -> str | None:
         """Try multiple transcript selection strategies in order."""
@@ -111,7 +96,7 @@ class TranscriptApiBackend(ContentExtractor):
         """Attempt to fetch and join a single transcript object."""
         try:
             fetched = transcript.fetch()
-            text = " ".join(snippet.text for snippet in fetched)
-            return text.strip() if text.strip() else None
+            text = " ".join(snippet.text for snippet in fetched).strip()
+            return text if text else None
         except Exception:
             return None

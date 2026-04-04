@@ -1,10 +1,4 @@
-"""Instagram extraction backend using Playwright via BrowserPool.
-
-Adapted from reel-post-saver's BrowserDownloader and
-AsyncInstagramPlaywrightClient.  This is the last-resort fallback
-that can handle login-walled content when cookies are loaded into
-the browser context.
-"""
+"""Instagram extraction backend using Playwright via BrowserPool (last-resort fallback)."""
 
 import asyncio
 import logging
@@ -18,7 +12,6 @@ from infrastructure.browser_pool import BrowserPool
 
 logger = logging.getLogger(__name__)
 
-# Conditional stealth import -- not every environment has playwright-stealth.
 try:
     from playwright_stealth import stealth_async  # type: ignore[import-untyped]
 
@@ -34,19 +27,7 @@ except ImportError:
 
 
 class BrowserBackend(ContentExtractor):
-    """Extract Instagram content by automating a headless browser.
-
-    This backend acquires a ``BrowserContext`` from the shared
-    :class:`BrowserPool`, navigates to the Instagram post, and
-    extracts the caption + media from the rendered DOM.
-
-    It is the slowest backend and is used only when yt-dlp and
-    instaloader both fail.
-
-    Args:
-        browser_pool: The shared :class:`BrowserPool` instance.
-            If ``None`` the backend reports itself as unavailable.
-    """
+    """Extract Instagram content by automating a headless browser."""
 
     def __init__(self, browser_pool: Optional[BrowserPool] = None) -> None:
         self._browser_pool = browser_pool
@@ -61,10 +42,6 @@ class BrowserBackend(ContentExtractor):
         if self._browser_pool is None:
             return False
         return BrowserPool.is_available()
-
-    # ------------------------------------------------------------------
-    # Core extraction
-    # ------------------------------------------------------------------
 
     async def extract(self, url: str, **kwargs: Any) -> ExtractionResult:
         if self._browser_pool is None:
@@ -117,10 +94,6 @@ class BrowserBackend(ContentExtractor):
             )
         finally:
             await self._browser_pool.release(context)
-
-    # ------------------------------------------------------------------
-    # DOM extraction helpers
-    # ------------------------------------------------------------------
 
     @staticmethod
     async def _extract_caption(page: Any, url: str) -> str:
@@ -184,10 +157,6 @@ class BrowserBackend(ContentExtractor):
                 logger.warning("[browser-instagram] Failed to download image %d: %s", idx, exc)
 
         return items
-
-    # ------------------------------------------------------------------
-    # Stealth & anti-detection
-    # ------------------------------------------------------------------
 
     @staticmethod
     async def _apply_stealth(page: Any, context: Any) -> None:

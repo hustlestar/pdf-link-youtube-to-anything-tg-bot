@@ -13,28 +13,22 @@ from extractors.base import ContentExtractor, ExtractionResult
 
 logger = logging.getLogger(__name__)
 
+# Pre-compiled regexes for VTT/SRT cleaning (used in tight loop)
+_TIMESTAMP_PREFIX_RE = re.compile(r"^\d{2}:\d{2}:\d{2}")
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_SRT_TIMESTAMP_RE = re.compile(r"\d{2}:\d{2}:\d{2},\d{3}")
+
 
 class YtDlpTranscriptBackend(ContentExtractor):
-    """Downloads subtitles via yt-dlp and extracts transcript text.
-
-    This is the last-resort backend — it writes files to a temp directory.
-    """
+    """Downloads subtitles via yt-dlp and extracts transcript text (last-resort backend)."""
 
     def get_name(self) -> str:
         return "yt-dlp-subtitles"
 
     def supports_url(self, url: str) -> bool:
-        # Delegation-only backend; URL support is decided by the parent YouTubeExtractor.
-        return True
-
-    async def check_availability(self) -> bool:
         return True
 
     async def extract(self, url: str, **kwargs: Any) -> ExtractionResult:
-        """Extract transcript by downloading subtitles with yt-dlp.
-
-        Expects ``video_id`` in *kwargs*.
-        """
         video_id: str = kwargs["video_id"]
         logger.info("[%s] Attempting extraction for %s", self.get_name(), url)
 
@@ -50,7 +44,7 @@ class YtDlpTranscriptBackend(ContentExtractor):
                 "ignoreerrors": True,
                 "no_warnings": True,
                 "quiet": True,
-                "no_check_certificate": True,
+                # Intentionally omitted: "no_check_certificate" -- keep TLS verification enabled.
                 "user_agent": (
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -90,15 +84,12 @@ class YtDlpTranscriptBackend(ContentExtractor):
             extraction_method=self.get_name(),
         )
 
-    # ------------------------------------------------------------------
-    # Subtitle cleaning — ported from the legacy YtDlpExtractor
-    # ------------------------------------------------------------------
-
     @staticmethod
     def _clean_vtt_content(content: str) -> str:
         """Strip VTT/SRT headers, timestamps, and duplicate lines."""
         lines = content.split("\n")
         text_lines: list[str] = []
+        seen: set[str] = set()
 
         for line in lines:
             line = line.strip()
@@ -107,14 +98,15 @@ class YtDlpTranscriptBackend(ContentExtractor):
                 or line.startswith("WEBVTT")
                 or "-->" in line
                 or line.isdigit()
-                or re.match(r"^\d{2}:\d{2}:\d{2}", line)
+                or _TIMESTAMP_PREFIX_RE.match(line)
             ):
                 continue
 
-            line = re.sub(r"<[^>]+>", "", line)
-            line = re.sub(r"\d{2}:\d{2}:\d{2},\d{3}", "", line)
+            line = _HTML_TAG_RE.sub("", line)
+            line = _SRT_TIMESTAMP_RE.sub("", line)
 
-            if line and line not in text_lines:
+            if line and line not in seen:
                 text_lines.append(line)
+                seen.add(line)
 
         return " ".join(text_lines)

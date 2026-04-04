@@ -1,12 +1,13 @@
 """Content service for managing content items with deduplication."""
 
+import json
 import logging
-from typing import Optional, Dict, Any, Tuple, Union
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional, Tuple
 from uuid import UUID
-from datetime import datetime
 
 from extractors.registry import ExtractorRegistry
-from models.content import SourceType, ProcessingStatus
+from models.content import ProcessingStatus, SourceType
 from processors.ai_processor import AIProcessor
 from processors.pdf_processor import PDFProcessor
 from services.file_storage import FileStorageService
@@ -26,15 +27,6 @@ class ContentService:
         ai_processor: Optional[AIProcessor] = None,
         extractor_registry: Optional[ExtractorRegistry] = None,
     ):
-        """Initialize content service.
-
-        Args:
-            database: DatabaseManager instance
-            file_storage: FileStorageService instance
-            ai_processor: Optional AIProcessor for language/tag detection
-            extractor_registry: Optional ExtractorRegistry for URL-based extraction.
-                If not provided, a default registry is built automatically.
-        """
         self.db = database
         self.file_storage = file_storage
         self.hash_service = HashService()
@@ -248,20 +240,7 @@ class ContentService:
         return content, True
 
     async def _extract_from_url(self, url: str, source_type: str) -> Tuple[Optional[str], Dict]:
-        """Extract content from URL using the extractor registry.
-
-        The registry maps *source_type* to a :class:`ContentExtractor`
-        implementation.  The extractor returns an :class:`ExtractionResult`
-        which is decomposed into ``(text, metadata)`` for backward
-        compatibility with the rest of the service layer.
-
-        Args:
-            url: Source URL
-            source_type: Content type key (e.g. ``"youtube"``, ``"pdf_url"``, ``"web"``).
-
-        Returns:
-            Tuple of (extracted_text, metadata)
-        """
+        """Extract content from URL using the extractor registry."""
         if self._extractor_registry is None:
             raise RuntimeError(
                 "ExtractorRegistry is not configured. "
@@ -305,8 +284,6 @@ class ContentService:
         return text, metadata
 
     def _parse_content_row(self, row) -> Optional[Dict[str, Any]]:
-        """Parse content row and convert JSON fields."""
-        import json
         if not row:
             return None
 
@@ -330,14 +307,6 @@ class ContentService:
         return content
 
     async def _get_by_hash(self, content_hash: str) -> Optional[Dict[str, Any]]:
-        """Get content by hash.
-
-        Args:
-            content_hash: Content hash
-
-        Returns:
-            Content dict or None
-        """
         async with self.db._pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT * FROM content_items WHERE content_hash = $1",
@@ -346,14 +315,6 @@ class ContentService:
             return self._parse_content_row(row)
 
     async def _get_by_id(self, content_id: UUID) -> Optional[Dict[str, Any]]:
-        """Get content by ID.
-
-        Args:
-            content_id: Content UUID
-
-        Returns:
-            Content dict or None
-        """
         async with self.db._pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT * FROM content_items WHERE id = $1",
@@ -374,13 +335,6 @@ class ContentService:
         status: str,
         detected_language: Optional[str] = None
     ) -> UUID:
-        """Create content item in database.
-
-        Returns:
-            Content UUID
-        """
-        import json
-
         async with self.db._pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
@@ -402,7 +356,7 @@ class ContentService:
                 user_id,
                 status,
                 detected_language,
-                datetime.utcnow()
+                datetime.now(timezone.utc)
             )
             return row['id']
 
@@ -414,16 +368,6 @@ class ContentService:
         metadata: Dict,
         detected_language: Optional[str] = None
     ) -> None:
-        """Update existing content item in database.
-
-        Args:
-            content_id: Content UUID
-            extracted_text_path: Path to extracted text file
-            metadata: Content metadata
-            detected_language: Detected language code
-        """
-        import json
-
         async with self.db._pool.acquire() as conn:
             await conn.execute(
                 """
@@ -439,7 +383,7 @@ class ContentService:
                 json.dumps(extracted_text_paths),
                 json.dumps(metadata),
                 detected_language,
-                datetime.utcnow(),
+                datetime.now(timezone.utc),
                 content_id
             )
 
@@ -523,7 +467,6 @@ class ContentService:
             items = []
             for row in rows:
                 item = self._parse_content_row(row)
-                import json
                 if isinstance(item.get('tags'), str):
                     item['tags'] = json.loads(item['tags'])
                 if isinstance(item.get('project_ids'), str):
@@ -533,17 +476,7 @@ class ContentService:
             return items, total
 
     async def get_content_by_id(self, content_id: UUID, user_id: int) -> Optional[Dict[str, Any]]:
-        """Get content by ID with authorization check.
-
-        Args:
-            content_id: Content UUID
-            user_id: User ID for authorization
-
-        Returns:
-            Content dict or None
-        """
-        import json
-
+        """Get content by ID with authorization check."""
         async with self.db._pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
@@ -652,7 +585,7 @@ class ContentService:
                 WHERE id = $3
                 """,
                 language,
-                datetime.utcnow(),
+                datetime.now(timezone.utc),
                 content_id
             )
 

@@ -25,9 +25,21 @@ class FileStorageService:
         self.results_path = Path(config.processing_results_path)
         self.uploads_path = Path(config.uploads_path)
         self.media_path = Path(config.storage_base_path) / "media"
+        self._storage_base_resolved = Path(config.storage_base_path).resolve()
 
         # Ensure directories exist
         self._ensure_directories()
+
+    def _safe_resolve(self, relative_path: str) -> Path:
+        """Resolve a relative path under the storage base, preventing path traversal.
+
+        Raises:
+            ValueError: If the resolved path escapes the storage base directory.
+        """
+        resolved = (self._storage_base_resolved / relative_path).resolve()
+        if not str(resolved).startswith(str(self._storage_base_resolved)):
+            raise ValueError(f"Path traversal detected: {relative_path}")
+        return resolved
 
     def _ensure_directories(self) -> None:
         """Create storage directories if they don't exist."""
@@ -126,8 +138,7 @@ class FileStorageService:
         Returns:
             File content or None if not found
         """
-        from pathlib import Path
-        file_path = Path(self.config.storage_base_path) / path
+        file_path = self._safe_resolve(path)
 
         if not file_path.exists():
             logger.warning(f"File not found: {file_path}")
@@ -150,7 +161,7 @@ class FileStorageService:
         Returns:
             File content or None if not found
         """
-        file_path = Path(self.config.storage_base_path) / path
+        file_path = self._safe_resolve(path)
 
         if not file_path.exists():
             logger.warning(f"File not found: {file_path}")
@@ -173,7 +184,7 @@ class FileStorageService:
         Returns:
             File content bytes or None if not found
         """
-        file_path = Path(self.config.storage_base_path) / path
+        file_path = self._safe_resolve(path)
 
         if not file_path.exists():
             logger.warning(f"File not found: {file_path}")
@@ -266,7 +277,7 @@ class FileStorageService:
         Returns:
             File content bytes or None if not found
         """
-        file_path = Path(self.config.storage_base_path) / media_path
+        file_path = self._safe_resolve(media_path)
 
         if not file_path.exists():
             logger.warning(f"Media file not found: {file_path}")
@@ -289,7 +300,7 @@ class FileStorageService:
         Returns:
             True if deleted, False otherwise
         """
-        file_path = Path(self.config.storage_base_path) / path
+        file_path = self._safe_resolve(path)
 
         if not file_path.exists():
             logger.warning(f"File not found for deletion: {file_path}")

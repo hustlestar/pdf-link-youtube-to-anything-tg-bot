@@ -1,12 +1,4 @@
-"""Playwright storage-state (cookie) manager backed by PostgreSQL.
-
-Storage states are rotated round-robin using ``SELECT ... FOR UPDATE
-SKIP LOCKED`` so that concurrent workers never grab the same state
-simultaneously.
-
-The constructor accepts a raw ``asyncpg.Pool`` -- it does **not**
-depend on ``DatabaseManager`` or any ORM.
-"""
+"""Playwright storage-state (cookie) manager backed by PostgreSQL."""
 
 import json
 import logging
@@ -18,41 +10,13 @@ logger = logging.getLogger(__name__)
 
 
 class StorageStateManager:
-    """Manages a pool of Playwright storage states stored in the database.
-
-    The table layout expected is::
-
-        CREATE TABLE storage_states (
-            id          SERIAL PRIMARY KEY,
-            data        JSONB NOT NULL,
-            is_active   BOOLEAN NOT NULL DEFAULT TRUE,
-            last_used_at TIMESTAMPTZ,
-            created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        );
-
-    Args:
-        db_pool: An ``asyncpg.Pool`` instance.
-    """
+    """Manages a pool of Playwright storage states with round-robin rotation."""
 
     def __init__(self, db_pool: asyncpg.Pool) -> None:
         self._pool = db_pool
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
-
     async def get_next_state(self) -> Optional[dict[str, Any]]:
-        """Return the next active storage state using round-robin.
-
-        The query atomically marks the row as "in-use" by updating
-        ``last_used_at`` and uses ``FOR UPDATE SKIP LOCKED`` to prevent
-        two callers from receiving the same row.
-
-        Returns:
-            A dict with keys ``id``, ``data``, ``is_active``,
-            ``last_used_at``, ``created_at`` -- or ``None`` when no
-            active states are available.
-        """
+        """Return the next active storage state (round-robin, row-locked)."""
         try:
             async with self._pool.acquire() as conn:
                 row = await conn.fetchrow(
@@ -82,11 +46,6 @@ class StorageStateManager:
             return None
 
     async def mark_state_dead(self, state_id: int) -> None:
-        """Mark a storage state as inactive (expired / invalid).
-
-        Args:
-            state_id: Primary key of the ``storage_states`` row.
-        """
         try:
             async with self._pool.acquire() as conn:
                 await conn.execute(
@@ -98,17 +57,7 @@ class StorageStateManager:
             logger.exception("Failed to mark storage state %d as dead", state_id)
 
     async def add_state(self, state_data: dict[str, Any]) -> int:
-        """Insert a new active storage state.
-
-        Args:
-            state_data: Playwright storage-state dict (cookies + origins).
-
-        Returns:
-            The ``id`` of the newly created row.
-
-        Raises:
-            Exception: Propagated from asyncpg on DB errors.
-        """
+        """Insert a new active storage state and return its id."""
         try:
             async with self._pool.acquire() as conn:
                 row = await conn.fetchrow(
@@ -125,11 +74,7 @@ class StorageStateManager:
             raise
 
     async def get_stats(self) -> dict[str, int]:
-        """Return basic statistics about the storage-state pool.
-
-        Returns:
-            ``{"total": <int>, "active": <int>}``
-        """
+        """Return {"total": ..., "active": ...} counts."""
         try:
             async with self._pool.acquire() as conn:
                 total = await conn.fetchval("SELECT COUNT(*) FROM storage_states")
