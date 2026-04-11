@@ -15,11 +15,18 @@ VALID_SOURCE_TYPES = ("pdf_url", "pdf_file", "youtube", "web", "instagram", "twi
 class ContentCreateFromURL(BaseModel):
     """Schema for creating content from URL."""
     url: str = Field(..., description="Source URL (PDF, YouTube, web page, Instagram, or Twitter/X)")
-    source_type: Literal["pdf_url", "youtube", "web", "instagram", "twitter"] = Field(
-        ..., description="Content type: pdf_url, youtube, web, instagram, or twitter"
+    source_type: Optional[str] = Field(
+        None,
+        description="Auto-detected from URL when omitted. Explicit values: pdf_url, youtube, web, instagram, twitter"
     )
     force_reprocess: bool = Field(default=False, description="Force reprocessing if content exists")
     target_language: Optional[str] = Field(None, description="Target language for extraction (en/ru/es)")
+
+
+class ContentUpdate(BaseModel):
+    """Schema for updating content metadata fields."""
+    title: Optional[str] = Field(None, description="Content title")
+    metadata: Optional[Dict[str, Any]] = Field(None, description="Metadata fields to merge (partial update)")
 
 
 class ContentResponse(BaseModel):
