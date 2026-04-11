@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query, 
 from api.dependencies import get_content_service, get_current_user_id
 from api.schemas.content import (
     ContentCreateFromURL,
-    ContentUpdate,
     ContentResponse,
     ContentWithText,
     ContentListResponse
@@ -30,11 +29,10 @@ async def create_content_from_url(
 ):
     """Create content from URL (PDF, YouTube, web page, Instagram, or Twitter/X).
 
-    - Resolves shortened URLs (bit.ly, t.co, etc.) before processing
-    - Auto-detects content type when source_type is omitted
-    - Calculates content hash from resolved URL for deduplication
+    - Calculates content hash from URL
     - Returns existing content if already processed (unless force_reprocess=True)
     - Extracts and stores text if new content
+    - Accepted source_type values: pdf_url, youtube, web, instagram, twitter
     """
     try:
         content, is_new = await content_service.get_or_create_from_url(
@@ -189,31 +187,6 @@ async def get_content_with_text(
     except Exception as e:
         logger.error(f"Error getting content with text: {e}", exc_info=True)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to retrieve content text")
-
-
-@router.patch("/{content_id}", response_model=ContentResponse)
-async def update_content(
-    content_id: UUID,
-    body: ContentUpdate,
-    content_service: ContentService = Depends(get_content_service),
-    user_id: int = Depends(get_current_user_id)
-):
-    """Update content metadata (title, etc.)."""
-    try:
-        success = await content_service.update_metadata(
-            content_id, user_id,
-            title=body.title,
-            extra_metadata=body.metadata
-        )
-        if not success:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
-        content = await content_service.get_content_by_id(content_id, user_id)
-        return content
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error updating content: {e}", exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to update content")
 
 
 @router.patch("/{content_id}/language", response_model=ContentResponse)

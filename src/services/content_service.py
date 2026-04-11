@@ -13,7 +13,6 @@ from processors.pdf_processor import PDFProcessor
 from services.file_storage import FileStorageService
 from services.hash_service import HashService
 from services.tag_service import TagService
-from utils.url_resolver import resolve_url
 
 logger = logging.getLogger(__name__)
 
@@ -38,8 +37,8 @@ class ContentService:
     async def get_or_create_from_url(
         self,
         url: str,
+        source_type: str,
         user_id: int,
-        source_type: Optional[str] = None,
         force_reprocess: bool = False,
         target_language: Optional[str] = None
     ) -> Tuple[Dict[str, Any], bool]:
@@ -47,30 +46,14 @@ class ContentService:
 
         Args:
             url: Source URL
+            source_type: Type of content (pdf_url, youtube, web)
             user_id: User ID
-            source_type: Content type. Auto-detected from URL when omitted.
             force_reprocess: Force reprocessing even if exists
 
         Returns:
             Tuple of (content_dict, is_new)
         """
-        # Resolve shortened URLs (bit.ly, t.co, etc.)
-        url = await resolve_url(url)
-
-        # Auto-detect source_type if not provided
-        if source_type is None:
-            if self._extractor_registry is None:
-                raise RuntimeError(
-                    "ExtractorRegistry is not configured. "
-                    "Pass an extractor_registry to ContentService.__init__."
-                )
-            detected = self._extractor_registry.detect_and_get(url)
-            if detected is None:
-                raise ValueError(f"Could not auto-detect content type for URL: {url}")
-            source_type = detected[0]
-            logger.info("Auto-detected source_type=%s for url=%s", source_type, url)
-
-        # Calculate hash on resolved URL
+        # Calculate hash
         content_hash = self.hash_service.hash_url(url)
 
         # Check if exists
@@ -571,53 +554,6 @@ class ContentService:
 
         text_path = content['extracted_text_path']
         return await self.file_storage.read_extracted_text(text_path)
-
-    async def update_metadata(self, content_id: UUID, user_id: int,
-                              title: str | None = None,
-                              extra_metadata: dict | None = None) -> bool:
-        """Update content metadata fields (partial merge).
-
-        Args:
-            content_id: Content UUID
-            user_id: User ID (for authorization)
-            title: New title (updates metadata["title"])
-            extra_metadata: Additional metadata keys to merge
-
-        Returns:
-            True if updated successfully, False if content not found
-        """
-        content = await self.get_content_by_id(content_id, user_id)
-        if not content:
-            return False
-
-        async with self.db._pool.acquire() as conn:
-            # Fetch current metadata
-            row = await conn.fetchrow(
-                "SELECT metadata FROM content_items WHERE id = $1", content_id
-            )
-            import json
-            current = json.loads(row['metadata']) if row and row['metadata'] else {}
-
-            # Merge updates
-            if title is not None:
-                current['title'] = title
-            if extra_metadata:
-                current.update(extra_metadata)
-
-            await conn.execute(
-                """
-                UPDATE content_items
-                SET metadata = $1::jsonb,
-                    updated_at = $2
-                WHERE id = $3
-                """,
-                json.dumps(current),
-                datetime.now(timezone.utc),
-                content_id
-            )
-
-        logger.info(f"Updated metadata for content {content_id}: title={title}")
-        return True
 
     async def update_detected_language(self, content_id: UUID, language: str, user_id: int) -> bool:
         """Update only the detected language field without touching file references.
